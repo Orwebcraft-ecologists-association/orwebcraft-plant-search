@@ -3,14 +3,15 @@
 An independent WordPress integration for biodiversity education by **Orwebcraft Ecologist Association**. Explore the live plant catalogs of Pl@ntNet and iNaturalist, compare licensed reference photographs, and open species articles on Wikipedia.
 
 - [Live Plant Search Engine](https://donations.orwebcraft.com/plantnet-plant-search/)
-- [Download the installable WordPress plugin, v1.3.0](docs/downloads/orwebcraft-plantnet-search-1.3.0.zip)
+- [Download the installable WordPress plugin, v1.3.1](docs/downloads/orwebcraft-plantnet-search-1.3.1.zip)
 - [Plugin source](orwebcraft-plantnet-search/)
 - [Project website on GitHub Pages](https://orwebcraft-ecologists-association.github.io/orwebcraft-plant-search/)
 
 ## Features
 
-- Browse all active iNaturalist plant species in live, 20-item pages; search common or scientific names.
+- Browse all active iNaturalist plant species in live batches; search common or scientific names.
 - Browse Pl@ntNet's all-projects catalog or select a regional flora; search scientific-name prefixes.
+- Both catalogs retain Browse all plants and Load more; select 20, 50 (default), or 100 plants per batch and optionally load additional batches as you scroll. A loaded-species counter tracks progress. 
 - Reference photographs with source links and license/photographer attribution when eligible images are available.
 - Wikipedia article resolution, including available English, Hebrew, Arabic, French and Spanish language editions; search fallback.
 - Optional photo identification via Pl@ntNet, with an explicit upload-consent prompt and a local preview.
@@ -43,13 +44,9 @@ The plugin sends catalog queries and optional user-consented images to the relev
 
 ## Validation and release
 
-Version 1.3.0 is the package deployed to the Orwebcraft website. Live testing verified the first two pages of both catalogs (40 distinct results per source), iNaturalist common-name search, reference photo rendering and Wikipedia links. English and Hebrew article resolution was tested in v1.2.0. Full photo-upload identification, signed-out/mobile behavior and every taxon have not been exhaustively tested.
+Version 1.3.1 retains Browse all plants for both catalogs and adds selectable batch sizes, scroll-triggered loading, duplicate filtering, an error pause with manual retry, and a progress counter. Local JavaScript tests passed for both catalog modes, all batch sizes, manual and automatic loading, retry, and Wikipedia request batching. PHP runtime and live deployment testing for 1.3.1 are pending because WordPress browser access is currently unavailable. Previously, live testing of version 1.3.0 verified two pages of both catalogs (40 unique results per source), common-name search, reference photographs and Wikipedia links. Full photo-upload identification, signed-out/mobile behavior and every taxon have not been exhaustively tested.
 
-The ZIP is the exact deployed v1.3.0 package; its historical bundled README includes preliminary validation notes from earlier versions. SHA-256:
-
-```text
-4ba1b81eca4ce2cd382e28537090023c462b2015f631b4afbf16a5a4f7dd27d9
-```
+[Previous version 1.3.0 ZIP](docs/downloads/orwebcraft-plantnet-search-1.3.0.zip) is retained. SHA-256 for the version 1.3.1 ZIP: **e2acfb85b8265d3256b8e758bcf015b92f0d8bcc4affcf0f07432d97d39feced**.
 
 ## License
 

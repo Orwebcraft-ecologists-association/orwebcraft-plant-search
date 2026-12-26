@@ -12,13 +12,14 @@
     if (!search || root.dataset.ready) return;
     root.dataset.ready = "yes";
     const project = role("project"), lang = role("lang"), source = role("source"), browse = role("browse"), help = role("search-help"), status = role("status"),
-      results = role("results"), more = role("more");
-    let active = null, busy = false, floraVersion = 0;
+      results = role("results"), more = role("more"), size = role("size"), auto = role("auto"), pagination = role("pagination"), progress = role("progress");
+    let active = null, busy = false, floraVersion = 0, autoPaused = false, scrollFrame = false, lastAuto = 0;
+    const seen = new Set();
     const setBusy = value => {
       busy = value;
       root.querySelectorAll("button").forEach(button => {button.disabled = value;});
       results.setAttribute("aria-busy", String(value));
-      [source,project,lang,search.elements.q].forEach(input => {if(input) input.disabled=value;});
+      [source,project,lang,size,search.elements.q].forEach(input => {if(input) input.disabled=value;});
     };
     const notice = (message, error = false) => {
       status.textContent = message;
@@ -126,7 +127,8 @@
     }
     function clearResults() {
       if (observer) results.querySelectorAll(".owpn-photo-slot").forEach(slot => observer.unobserve(slot));
-      queue.length = 0;
+      queue.length = 0; wikiQueue.length = 0; seen.clear();
+      if (pagination) pagination.hidden = true; if (progress) progress.textContent = ""; autoPaused = false;
       results.replaceChildren();
     }
     function wikiFallback(item,language) {
@@ -155,9 +157,24 @@
         // Keep a working scientific-name Wikipedia search link even if resolution fails.
       }
     }
+    const wikiQueue = [];
+    let wikiBusy = false;
+    async function pumpWiki() {
+      if (wikiBusy) return;
+      wikiBusy = true;
+      try {
+        while (wikiQueue.length) {
+          const job = wikiQueue.shift();
+          const cards = job.cards.filter(entry => entry.card.isConnected);
+          if (cards.length) await syncWikipedia(cards.map(entry => entry.item),job.language,cards);
+        }
+      } finally { wikiBusy = false; }
+    }
     function drawItems(items,language) {
       const cards = items.map(item => draw(item,language));
-      syncWikipedia(items,language,cards);
+      // Keep the existing Wikipedia server endpoint's 20-species batch limit.
+      for (let offset=0;offset<cards.length;offset+=20) wikiQueue.push({cards:cards.slice(offset,offset+20),language});
+      pumpWiki();
     }
     function draw(item,language) {
       const card = node("article",null,"owpn-result");
@@ -207,34 +224,76 @@
     }
     function updateHelp() {
       if (help) help.textContent = source.value === "inaturalist"
-        ? "Browse active iNaturalist plant species globally, or search by common or scientific name. Pl@ntNet flora does not filter iNaturalist."
-        : "Browse every species in the chosen Pl@ntNet flora, or enter a scientific name prefix. The all-projects catalog uses World flora for identification.";
+        ? "Browse the full active iNaturalist plant catalog or search by common or scientific name. Scroll down to load the next batch; the Pl@ntNet flora setting does not filter iNaturalist."
+        : "Browse every species in the selected Pl@ntNet flora or enter a scientific-name prefix. Scroll down to load the next batch. All-projects browsing uses World flora for photo identification.";
+    }
+    function countLabel(catalog) {
+      const count=results.children.length;
+      return count.toLocaleString() + (active && active.total !== null ? " of " + active.total.toLocaleString() : "") + " " + catalog + " plant species loaded";
+    }
+    function showProgress(catalog,hasMore) {
+      if (!pagination || !progress) return;
+      pagination.hidden = results.children.length === 0 && !hasMore;
+      progress.textContent = countLabel(catalog) + (hasMore ? (auto && auto.checked && !autoPaused ? " · Scroll down for more" : " · Select Load more to continue") : " · End of available results");
     }
     async function runSearch(append = false) {
       if (busy) return;
       if (!append) {
         const q=search.elements.q.value.trim();
         if (q && q.length<2) {notice("Enter at least two characters, or leave blank to browse all plants.",true); return;}
-        active = {q, source:source.value, project:project.value, lang:lang.value, page:0, after:0, total:null};
+        const batch=size ? Number(size.value) : 20;
+        active = {q, source:source.value, project:project.value, lang:lang.value, size:[20,50,100].includes(batch)?batch:20, page:0, after:0, total:null};
         clearResults(); more.hidden=true;
       }
       if (!active) return;
       const query = {...active,page:active.page+1};
       const catalog = query.source === "inaturalist" ? "iNaturalist" : "Pl@ntNet";
-      setBusy(true); notice(query.q ? "Searching "+catalog+"..." : "Loading "+catalog+" plants...");
+      setBusy(true);
+      notice(append ? "Loading up to "+query.size+" more "+catalog+" plants ("+results.children.length.toLocaleString()+" loaded)..." : query.q ? "Searching "+catalog+"..." : "Loading "+catalog+" plants...");
       try {
-        const data = await api(query.source === "inaturalist" ? "inaturalist" : "search",{q:query.q,project:query.project,lang:query.lang,page:query.page,after:query.after});
+        const data = await api(query.source === "inaturalist" ? "inaturalist" : "search",{q:query.q,project:query.project,lang:query.lang,page:query.page,after:query.after,size:query.size});
         if (!Array.isArray(data.items)) throw Error("Unexpected catalog response.");
-        drawItems(data.items,query.lang);
+        const unique = data.items.filter(item => {
+          const key=item.inaturalist || ((item.plantnet || "")+"|"+item.name);
+          if(seen.has(key)) return false;
+          seen.add(key); return true;
+        });
+        drawItems(unique,query.lang);
         active = {...query,after:Number(data.nextCursor || 0),total:query.page===1 && typeof data.total==="number" ? data.total : query.total};
-        more.hidden = !data.more;
+        // Repeated pages must not trigger an infinite request loop.
+        const repeated = append && data.items.length > 0 && unique.length === 0;
+        more.hidden = !data.more || repeated;
+        autoPaused = repeated;
         const count=results.children.length;
-        notice(count ? count.toLocaleString() + (active.total !== null ? " of " + active.total.toLocaleString() : "") + " " + catalog + " plant species loaded" : "No matching plants. Try another name or database.");
-      } catch (err) { notice(err.message || "Catalog failed to load.",true); }
-      finally { setBusy(false); }
+        const label=countLabel(catalog);
+        if (repeated) notice(label+". No new species were returned; pagination stopped to avoid duplicate results.",true);
+        else notice(count ? label + (more.hidden ? " · End of available results" : "") : "No matching plants. Try another name or database.");
+        showProgress(catalog,!more.hidden);
+      } catch (err) {
+        autoPaused = true;
+        notice((err.message || "Catalog failed to load.") + (append ? " Automatic loading paused. Choose Load more plants to retry." : ""),true);
+        if (append) showProgress(catalog,!more.hidden);
+      } finally { setBusy(false); }
+    }
+    // Only react to actual scrolling of a visible document. No timer or unattended crawl.
+    function checkScroll() {
+      scrollFrame = false;
+      if (!auto || !auto.checked || autoPaused || !active || busy || more.hidden || document.hidden || search.elements.q.value.trim()!==active.q) return;
+      const rect=more.getBoundingClientRect();
+      if (rect.top > window.innerHeight + 240 || rect.bottom < 0 || Date.now()-lastAuto < 1200) return;
+      lastAuto=Date.now();
+      runSearch(true);
+    }
+    function scheduleScroll() {
+      if (scrollFrame) return;
+      scrollFrame=true;
+      window.requestAnimationFrame(checkScroll);
     }
     search.addEventListener("submit", e => {e.preventDefault(); runSearch();});
     more.addEventListener("click", () => {if (active) runSearch(true);});
+    if (size) size.addEventListener("change",() => runSearch());
+    if (auto) auto.addEventListener("change",() => {if (active && active.page) showProgress(active.source === "inaturalist" ? "iNaturalist" : "Pl@ntNet",!more.hidden);});
+    window.addEventListener("scroll",scheduleScroll,{passive:true,capture:true});
     source.addEventListener("change",() => {updateHelp(); runSearch();});
     browse.addEventListener("click",() => {search.elements.q.value=""; runSearch();});
     project.addEventListener("change",() => {if (source.value === "plantnet") runSearch();});
@@ -283,6 +342,8 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",() => document.querySelectorAll(".owpn").forEach(mount));
   else document.querySelectorAll(".owpn").forEach(mount);
 })();
+
+
 
 
 

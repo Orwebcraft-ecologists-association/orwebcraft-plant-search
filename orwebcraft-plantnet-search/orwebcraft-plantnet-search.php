@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Orwebcraft Plant Search
  * Description: Pl@ntNet scientific-name search and optional photo identification for ecology education.
- * Version: 1.3.0
+ * Version: 1.3.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Orwebcraft Ecologist Association
@@ -390,20 +390,24 @@ class OW_Plant_Search {
         if (isset($row['score']) && is_numeric($row['score'])) $result['score'] = max(0,min(1,(float)$row['score']));
         return $result;
     }
+    private static function page_size($r) {
+        $size=absint($r->get_param('size'));
+        return in_array($size,[20,50,100],true) ? $size : self::PAGE_SIZE;
+    }
     public static function inaturalist($r) {
         $q=trim(sanitize_text_field((string)$r->get_param('q')));
         if (strlen($q)>160 || ($q!=='' && strlen($q)<2)) return self::error('Enter at least two characters, or leave blank to browse all plants.',400);
         $lang=self::language($r);
-        $after=absint($r->get_param('after'));
-        $cache='owpn_inat_v130_'.md5(wp_json_encode([$q,$lang,$after]));
+        $after=absint($r->get_param('after')); $size=self::page_size($r);
+        $cache='owpn_inat_v131_'.md5(wp_json_encode([$q,$lang,$after,$size]));
         $saved=get_transient($cache); if (is_array($saved)) return $saved;
         if (!self::inat_rate('catalog')) return self::error('The iNaturalist lookup limit has been reached. Please try again later.',429);
-        $query=['taxon_id'=>47126,'rank'=>'species','is_active'=>'true','order_by'=>'id','order'=>'asc','per_page'=>self::PAGE_SIZE,'locale'=>$lang];
+        $query=['taxon_id'=>47126,'rank'=>'species','is_active'=>'true','order_by'=>'id','order'=>'asc','per_page'=>$size,'locale'=>$lang];
         if ($q!=='') $query['q']=$q;
         if ($after) $query['id_above']=$after;
         $response=wp_safe_remote_get('https://api.inaturalist.org/v1/taxa?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
-            'timeout'=>20,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>1048576,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.3.0 ('.home_url('/').')']
+            'timeout'=>20,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.3.1 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('iNaturalist is temporarily unavailable.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -439,7 +443,7 @@ class OW_Plant_Search {
             $items[]=$item;
         }
         $total=isset($data['total_results']) && is_numeric($data['total_results']) ? absint($data['total_results']) : null;
-        $out=['items'=>$items,'more'=>count($data['results'])>=self::PAGE_SIZE && $last>$after && ($total===null || $total>count($data['results'])),'nextCursor'=>$last,'total'=>$total];
+        $out=['items'=>$items,'more'=>count($data['results'])>=$size && $last>$after && ($total===null || $total>count($data['results'])),'nextCursor'=>$last,'total'=>$total];
         set_transient($cache,$out,6*HOUR_IN_SECONDS);
         return $out;
     }
@@ -451,10 +455,10 @@ class OW_Plant_Search {
         $all=$r->get_param('project')==='all';
         $project=$all ? 'k-world-flora' : self::project($r,$lang);
         if (is_wp_error($project)) return $project;
-        $page=max(1,min(100000,absint($r->get_param('page'))));
-        $cache='owpn_species_v130_'.md5(wp_json_encode([$q,$lang,$all ? 'all' : $project,$page]));
+        $page=max(1,min(100000,absint($r->get_param('page')))); $size=self::page_size($r);
+        $cache='owpn_species_v131_'.md5(wp_json_encode([$q,$lang,$all ? 'all' : $project,$page,$size]));
         $saved=get_transient($cache); if (is_array($saved)) return $saved;
-        $params=['lang'=>$lang,'page'=>$page,'pageSize'=>self::PAGE_SIZE];
+        $params=['lang'=>$lang,'page'=>$page,'pageSize'=>$size];
         if ($q!=='') $params['prefix']=$q;
         $rows=self::request($all ? 'species' : 'projects/'.rawurlencode($project).'/species',$params);
         if (is_wp_error($rows)) return $rows;
@@ -463,7 +467,7 @@ class OW_Plant_Search {
             $item=self::species($row,$project);
             if ($item) {$item['source']='Pl@ntNet'; $items[]=$item;}
         }
-        $out=['items'=>$items,'more'=>count($rows)>=self::PAGE_SIZE && $page<100000];
+        $out=['items'=>$items,'more'=>count($rows)>=$size && $page<100000];
         set_transient($cache,$out,6*HOUR_IN_SECONDS);
         return $out;
     }
@@ -501,8 +505,8 @@ class OW_Plant_Search {
     public static function shortcode() {
         $s = self::settings();
         $id = wp_unique_id('owpn-');
-        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.3.0.css',__FILE__),[],'1.3.0');
-        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.3.0.js',__FILE__),[],'1.3.0',true);
+        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.3.1.css',__FILE__),[],'1.3.1');
+        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.3.1.js',__FILE__),[],'1.3.1',true);
         ob_start(); ?>
         <section class="owpn" data-endpoint="<?php echo esc_url(rest_url('owpn/v1/')); ?>" data-nonce="<?php echo esc_attr(is_user_logged_in() ? wp_create_nonce('wp_rest') : ''); ?>">
           <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse the Pl@ntNet and iNaturalist plant databases, or identify a plant from a photograph.</p></header>
@@ -511,9 +515,10 @@ class OW_Plant_Search {
             <p class="owpn-note"><?php echo !self::key() ? 'The embedded search is awaiting API configuration.' : 'Sign in to use the embedded search.'; ?> You can still <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">open Pl@ntNet directly</a>.</p>
           <?php else: ?>
             <div class="owpn-options"><label>Plant database<select data-role="source"><option value="inaturalist">iNaturalist — all plants</option><option value="plantnet">Pl@ntNet</option></select></label><label>Pl@ntNet flora<select data-role="project"><option value="all">All Pl@ntNet projects</option><option value="k-world-flora">World flora</option></select></label><label>Plant names<select data-role="lang"><option value="en">English</option><option value="he">עברית</option><option value="ar">العربية</option><option value="fr">Français</option><option value="es">Español</option></select></label></div>
+            <div class="owpn-browse-options"><label>Plants per batch<select data-role="size"><option value="20">20 plants</option><option value="50" selected>50 plants</option><option value="100">100 plants</option></select></label><label class="owpn-auto-label"><input type="checkbox" data-role="auto" checked> Automatically load more as you scroll</label></div>
             <form data-role="search"><label for="<?php echo esc_attr($id); ?>">Plant name or genus</label><div class="owpn-searchline"><input id="<?php echo esc_attr($id); ?>" name="q" placeholder="e.g. olive or Olea europaea (blank = all plants)" maxlength="80"><button type="submit">Search plants</button><button type="button" data-role="browse" class="owpn-secondary">Browse all plants</button></div><small data-role="search-help">Browse all active iNaturalist plant species or search by common or scientific name.</small></form>
             <?php if ($s['photos'] && self::key()): ?><details class="owpn-photo"><summary>Identify a plant from a photo</summary><form data-role="identify"><label>Plant photo (JPG / PNG, max 5 MB)<input type="file" name="photo" accept="image/jpeg,image/png" required></label><label>Plant part<select name="organ"><option value="auto">Detect automatically</option><option value="flower">Flower</option><option value="leaf">Leaf</option><option value="fruit">Fruit</option><option value="bark">Bark</option></select></label><label class="owpn-consent"><input type="checkbox" name="consent" value="yes" required> I agree to send this photo to Pl@ntNet for identification. Avoid personal photos and location metadata.</label><button type="submit">Identify plant</button></form><small>Predictions are not confirmation of species or edibility.</small></details><?php endif; ?>
-            <div data-role="status" role="status" aria-live="polite"></div><div data-role="results" class="owpn-results"></div><button type="button" data-role="more" hidden>Load more plants</button>
+            <div data-role="status" role="status" aria-live="polite"></div><div data-role="results" class="owpn-results"></div><div class="owpn-pagination" data-role="pagination" hidden><div data-role="progress" class="owpn-progress" aria-live="polite"></div><button type="button" data-role="more" hidden>Load more plants</button></div>
           <?php endif; ?>
           <footer>Powered by <a href="https://my.plantnet.org/" target="_blank" rel="noopener noreferrer">Pl@ntNet</a> · <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">Explore Pl@ntNet</a> · <a href="https://www.inaturalist.org/taxa/47126-Plantae" target="_blank" rel="noopener noreferrer">Explore iNaturalist plants</a></footer>
           </div>
@@ -522,6 +527,7 @@ class OW_Plant_Search {
     }
 }
 OW_Plant_Search::boot();
+
 
 
 

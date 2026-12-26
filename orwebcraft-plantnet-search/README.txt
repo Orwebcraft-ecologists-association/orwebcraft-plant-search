@@ -1,5 +1,5 @@
 === Orwebcraft Plant Search ===
-Version: 1.3.0
+Version: 1.3.1
 Requires WordPress 6.0 or later and PHP 7.4 or later.
 
 INSTALL
@@ -75,4 +75,7 @@ VERSION 1.2.0: Each species and identification result has a Wikipedia link. Batc
 
 
 VERSION 1.3.0: Two live source catalogs: iNaturalist (active species in Plantae, scientific and common name search, cursor pagination by taxon ID) and Pl@ntNet (all projects or selected flora, scientific prefix, page pagination). Browse blank queries, 20 results at a time. iNaturalist loads by default. Licensed default photos are used when available and reference photos otherwise. Each source has its own link; Wikipedia enrichment remains. No bulk import. iNaturalist uncached lookups share best-effort limits and cached pages. Pl@ntNet quota and photo identification remain unchanged.
+
+
+VERSION 1.3.1: Both catalogs support 20/50/100 species per batch (50 by default), a persistent loaded-species counter, manual Load more, and optional continuous loading near the bottom while scrolling. No background crawl. Automatic loading pauses on a failed request; use Load more to retry. Repeated results are suppressed, and duplicate-only pages stop further requests. Wikipedia enrichment remains in 20-item batches, and licensed photos load lazily. Changing batch size resets pagination. iNaturalist reports a total when available; Pl@ntNet shows the loaded count only.
 

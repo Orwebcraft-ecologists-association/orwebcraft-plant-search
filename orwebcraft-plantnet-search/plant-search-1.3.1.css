@@ -52,3 +52,7 @@
 .owpn .owpn-upload-preview img{max-height:280px;max-width:100%;object-fit:contain;border-radius:8px;display:block;background:#e4ece4}
 .owpn .owpn-upload-preview figcaption{font-size:12px;color:#536959;margin-top:5px}
 .owpn button.owpn-secondary{background:#fff;color:var(--owpn-green);border:1px solid var(--owpn-green)}.owpn .owpn-catalog-source{font-size:12px;font-weight:600;color:#4a6052;margin-top:6px!important}.owpn [data-role="more"]{margin-top:8px}
+.owpn .owpn-browse-options{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin:0 0 14px;padding:12px;background:var(--owpn-surface);border-radius:9px}
+.owpn .owpn-browse-options label{margin:0}.owpn .owpn-browse-options select{min-width:120px;width:auto;display:block;margin-top:4px}
+.owpn .owpn-auto-label{display:flex;align-items:center;gap:8px;line-height:1.4;flex:1;min-width:180px}.owpn .owpn-auto-label input{margin:0;width:18px;height:18px;accent-color:var(--owpn-green)}
+.owpn .owpn-pagination{text-align:center;background:var(--owpn-surface);border:1px solid var(--owpn-line);border-radius:10px;padding:18px;margin-top:18px}.owpn .owpn-pagination[hidden]{display:none!important}.owpn .owpn-progress{font-size:14px;color:#42594b;font-weight:600}.owpn .owpn-pagination button{margin-top:10px}
