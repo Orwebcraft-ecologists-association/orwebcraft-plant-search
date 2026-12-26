@@ -1,0 +1,78 @@
+=== Orwebcraft Plant Search ===
+Version: 1.3.0
+Requires WordPress 6.0 or later and PHP 7.4 or later.
+
+INSTALL
+1. WordPress > Plugins > Add New Plugin > Upload Plugin.
+2. Upload the ZIP, install and activate.
+3. Obtain an API key from https://my.plantnet.org/.
+4. Settings > Plant Search: set the key (or define OW_PLANTNET_API_KEY
+   in wp-config.php), save and test while signed in. Never expose your key
+   in page content, JavaScript or screenshots.
+5. Optionally enable photo identification and public access.
+6. Add [orwebcraft_plantnet_search] to a WordPress Shortcode block.
+   Suggested page: /plantnet-plant-search/
+7. Test in a signed-out/incognito session; verify page caching does not
+   serve a logged-in REST nonce to anonymous users. Exclude this page
+   from full-page caching for authenticated visitors.
+
+FEATURES
+- Official Pl@ntNet scientific-name prefix searches with changing flora
+  choices loaded from its projects endpoint, paginated plant results, and
+  English, Hebrew, Arabic, French and Spanish common-name output where supplied.
+- Common-name search is linked to the public Pl@ntNet catalog; the free
+  API does not provide a public common-name search endpoint.
+- Species, genus and family when available, links to Pl@ntNet and GBIF.
+- Optional single-photo identification (JPG/PNG, <=5 MB and 25 megapixels).
+  Shows likely matches, not confirmed identities.
+- Photo cards show attributed Pl@ntNet photos when available, or licensed exact-species iNaturalist reference photos. Each card links to its source and shows credit and license. Scientific names only are sent to iNaturalist (never the uploaded photo or Pl@ntNet key). Photos are not added to WordPress Media Library. Thumbnails load from third-party sources; include this in your privacy notice.
+- Server-only API key, fixed HTTPS upstream, daily site-wide API call
+  counter and best-effort per-IP request throttling. The default site
+  cap of 400 counts uncached upstream requests across features.
+- Search results are cached for six hours and flora lists for 12 hours.
+  Visitors share the configured API allowance; do not assume public
+  rate limits prevent determined abuse. Add hosting-level rate limits
+  if public traffic is significant.
+- Photo uploads are transferred to Pl@ntNet after explicit visitor consent.
+  Photos can include embedded metadata; ask users to remove it first.
+  Update the site's privacy notice accordingly. No photo is deliberately
+  retained by the plugin. Hosting infrastructure may have its own rules.
+
+FREE PLAN / NONPROFIT
+https://my.plantnet.org/pricing
+Free plan: 500 identifications/day at the time of preparation.
+Other API routes can have their own quota. Nonprofits can request
+extended access subject to approval, and approved nonprofit access
+requires the provider's Powered by Pl@ntNet logo. Add the official
+logo according to the provider's instructions if granted that plan.
+
+REFERENCE
+https://my.plantnet.org/doc/api/taxonomy
+https://my.plantnet.org/doc/api/identify
+https://my.plantnet.org/doc/api/quota
+https://my.plantnet.org/terms_of_use
+
+VALIDATION
+JavaScript syntax checked locally. The package has not been executed on
+a WordPress server or tested against a live API key. Before public launch,
+verify scientific name search (Olea europaea), changing flora, language,
+pagination, unauthorized visitors, photo upload, API quota errors
+and mobile display. Identification is educational and not suitable for
+deciding which plants are safe to eat or touch.
+
+VERSION 1.0.1: Fix REST permission callback visibility; retain the existing public-access, login and API limits. Update front-end cache version and provide a clearer WordPress permission-error message. Re-test live after replacing version 1.0.0.
+
+VERSION 1.0.2: Add administrator-only, nonce-protected connection test and optional public outgoing IPv4 check through api.ipify.org. No key or raw API response is displayed, no credential is sent to IPify, and diagnostics do not change settings.
+
+VERSION 1.1.0: Add reference photo galleries and local upload preview. Request related Pl@ntNet identification images; lazily retrieve licensed iNaturalist photos if needed. Cache reference photo results and throttle uncached lookups separately. Existing settings and shortcode are retained.
+
+
+
+VERSION 1.1.1: Version asset filenames to avoid stale files on hosts that remove cache-busting query strings.
+
+
+VERSION 1.2.0: Each species and identification result has a Wikipedia link. Batch the exact scientific names via the Wikimedia API, follow article redirects, reject disambiguation pages, and use the selected language's article if linked from English. Otherwise use English or a scientific-name search link. No Pl@ntNet key or uploaded photo is sent to Wikimedia. Article links are cached for 24 hours; automatic lookup failures leave the fallback links usable.
+
+
+VERSION 1.3.0: Two live source catalogs: iNaturalist (active species in Plantae, scientific and common name search, cursor pagination by taxon ID) and Pl@ntNet (all projects or selected flora, scientific prefix, page pagination). Browse blank queries, 20 results at a time. iNaturalist loads by default. Licensed default photos are used when available and reference photos otherwise. Each source has its own link; Wikipedia enrichment remains. No bulk import. iNaturalist uncached lookups share best-effort limits and cached pages. Pl@ntNet quota and photo identification remain unchanged.
+
