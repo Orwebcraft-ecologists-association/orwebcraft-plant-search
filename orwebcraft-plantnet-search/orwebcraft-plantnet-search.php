@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Orwebcraft Plant Search
- * Description: Pl@ntNet scientific-name search and optional photo identification for ecology education.
- * Version: 1.3.1
+ * Description: Plant catalogs from iNaturalist, Pl@ntNet and Trefle, with optional Pl@ntNet photo identification.
+ * Version: 1.4.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Orwebcraft Ecologist Association
@@ -13,6 +13,8 @@ defined('ABSPATH') || exit;
 class OW_Plant_Search {
     const OPT = 'owpn_settings';
     const API = 'https://my-api.plantnet.org/v2/';
+    const TREFLE_API = 'https://trefle.io/api/v1/';
+    const TREFLE_CAP = 50000;
     const PAGE_SIZE = 20;
 
     public static function boot() {
@@ -23,10 +25,13 @@ class OW_Plant_Search {
     }
     public static function settings() {
         $stored = get_option(self::OPT, []);
-        return wp_parse_args(is_array($stored) ? $stored : [], ['key'=>'', 'photos'=>0, 'public'=>0, 'limit'=>400]);
+        return wp_parse_args(is_array($stored) ? $stored : [], ['key'=>'', 'trefle_token'=>'', 'photos'=>0, 'public'=>0, 'limit'=>400]);
     }
     public static function key() {
         return defined('OW_PLANTNET_API_KEY') ? trim((string) OW_PLANTNET_API_KEY) : (string) self::settings()['key'];
+    }
+    public static function trefle_token() {
+        return defined('OW_TREFLE_API_TOKEN') ? trim((string) OW_TREFLE_API_TOKEN) : trim((string) self::settings()['trefle_token']);
     }
     public static function menu() {
         add_options_page('Orwebcraft Plant Search', 'Plant Search', 'manage_options', 'owpn', [__CLASS__, 'admin']);
@@ -40,7 +45,10 @@ class OW_Plant_Search {
         $key = trim(sanitize_text_field($input['key'] ?? ''));
         if (!empty($input['clear'])) $old['key'] = '';
         elseif ($key !== '') $old['key'] = $key;
-        return ['key'=>$old['key'], 'photos'=>empty($input['photos']) ? 0 : 1, 'public'=>empty($input['public']) ? 0 : 1, 'limit'=>max(1,min(10000,absint($input['limit'] ?? 400)))];
+        $trefle = trim(sanitize_text_field($input['trefle_token'] ?? ''));
+        if (!empty($input['clear_trefle'])) $old['trefle_token'] = '';
+        elseif ($trefle !== '') $old['trefle_token'] = $trefle;
+        return ['key'=>$old['key'], 'trefle_token'=>$old['trefle_token'], 'photos'=>empty($input['photos']) ? 0 : 1, 'public'=>empty($input['public']) ? 0 : 1, 'limit'=>max(1,min(10000,absint($input['limit'] ?? 400)))];
     }
     public static function admin() {
         if (!current_user_can('manage_options')) return;
@@ -49,10 +57,12 @@ class OW_Plant_Search {
         <div class="wrap"><h1>Orwebcraft Plant Search</h1>
         <p>Get an API key from <a href="https://my.plantnet.org/" target="_blank" rel="noopener noreferrer">my.plantnet.org</a>. Add the shortcode <code>[orwebcraft_plantnet_search]</code> to your page.</p>
         <p>Configuration: <?php echo self::key() ? 'API key configured' : 'API key not configured'; ?>. <?php echo defined('OW_PLANTNET_API_KEY') ? 'Using wp-config.php constant.' : ''; ?></p>
+        <p>Trefle connection: <?php echo self::trefle_token() ? 'Token configured.' : 'Token not configured.'; ?> <?php echo defined('OW_TREFLE_API_TOKEN') ? 'Using wp-config.php constant.' : ''; ?> <a href="https://trefle.io/" target="_blank" rel="noopener noreferrer">Create a free Trefle account and obtain a token</a>.</p>
         <form method="post" action="options.php">
           <?php settings_fields('owpn'); ?>
           <table class="form-table">
             <tr><th scope="row"><label for="owpn-key">Pl@ntNet API key</label></th><td><input id="owpn-key" type="password" name="owpn_settings[key]" autocomplete="new-password" class="regular-text" placeholder="Leave blank to preserve the current key"><br><label><input type="checkbox" name="owpn_settings[clear]" value="1"> Remove stored key</label><p class="description">Stored server-side. For stronger separation, define OW_PLANTNET_API_KEY in wp-config.php instead.</p></td></tr>
+            <tr><th scope="row"><label for="owpn-trefle-token">Trefle API token</label></th><td><input id="owpn-trefle-token" type="password" name="owpn_settings[trefle_token]" autocomplete="new-password" class="regular-text" placeholder="Leave blank to preserve the current token"><br><label><input type="checkbox" name="owpn_settings[clear_trefle]" value="1"> Remove stored Trefle token</label><p class="description">Separate from Pl@ntNet credentials. Kept on the server; optionally define OW_TREFLE_API_TOKEN in wp-config.php. Trefle has its own rate limit.</p></td></tr>
             <tr><th scope="row">Public access</th><td><label><input type="checkbox" name="owpn_settings[public]" value="1" <?php checked($s['public'],1); ?>> Allow visitors without an account</label><p class="description">Enable after testing. Public users share the site's API allowance.</p></td></tr>
             <tr><th scope="row">Photo identification</th><td><label><input type="checkbox" name="owpn_settings[photos]" value="1" <?php checked($s['photos'],1); ?>> Allow photo uploads for identification</label></td></tr>
             <tr><th scope="row"><label for="owpn-limit">Daily site limit</label></th><td><input type="number" id="owpn-limit" name="owpn_settings[limit]" min="1" max="10000" value="<?php echo esc_attr($s['limit']); ?>"><p class="description">Combined uncached API search and identification requests, resets at midnight UTC. Increase only within your approved allowance.</p></td></tr>
@@ -63,11 +73,12 @@ class OW_Plant_Search {
         <form method="post" action="<?php echo esc_url(admin_url('options-general.php?page=owpn')); ?>">
             <?php wp_nonce_field('owpn_diagnostic','owpn_diag_nonce'); ?>
             <button class="button button-secondary" type="submit" name="owpn_diag" value="api">Test Pl@ntNet connection</button>
+            <button class="button button-secondary" type="submit" name="owpn_diag" value="trefle">Test Trefle connection</button>
             <button class="button button-secondary" type="submit" name="owpn_diag" value="ip">Check outgoing IPv4</button>
         </form>
         <p class="description">The optional outgoing IPv4 check contacts api.ipify.org from your host and sends no API key. If you use exposed keys for other apps, check the IP with your host before adding it to Pl@ntNet's Authorized IPs. Keep existing authorized domains intact.</p>
         <?php self::render_diagnostic(); ?>
-        <p>Update your privacy notice: search terms and voluntarily submitted images are transmitted to Pl@ntNet. This plugin does not add uploaded images to the WordPress Media Library. Reference photo lookup sends scientific plant names (not the API key or uploaded image) to iNaturalist; photo thumbnails load from their credited source. The iNaturalist plant catalog also sends plant-name searches and language preferences to iNaturalist. Wikipedia article lookup sends only the scientific names of returned plants to the Wikimedia API; it does not send the API key, uploaded photo, or visitor account information.</p></div>
+        <p>Update your privacy notice: search terms and voluntarily submitted images are transmitted to Pl@ntNet. This plugin does not add uploaded images to the WordPress Media Library. Reference photo lookup sends scientific plant names (not the API key or uploaded image) to iNaturalist; photo thumbnails load from their credited source. The iNaturalist plant catalog also sends plant-name searches and language preferences to iNaturalist. The Trefle plant catalog sends search terms and its separate server-side token only to Trefle; reference photos use licensed iNaturalist images. Wikipedia article lookup sends only the scientific names of returned plants to the Wikimedia API; it does not send the API key, uploaded photo, or visitor account information.</p></div>
         <?php
     }
     private static function render_diagnostic() {
@@ -88,6 +99,9 @@ class OW_Plant_Search {
             } else {
                 echo '<p>Outgoing IPv4 could not be determined. Ask the hosting provider for the outbound IPv4 used by PHP HTTP requests to my-api.plantnet.org.</p>';
             }
+        } elseif ($mode === 'trefle') {
+            $result = self::trefle_request('plants',['page'=>1,'per_page'=>1]);
+            echo '<p>'.esc_html(is_wp_error($result) ? $result->get_error_message() : 'Trefle connection successful: plant catalog JSON received.').'</p>';
         } elseif ($mode === 'api') {
             if (!self::key()) {
                 echo '<p>No Pl@ntNet API key is configured.</p>';
@@ -137,7 +151,7 @@ class OW_Plant_Search {
         return true;
     }
     public static function routes() {
-        foreach (['projects','search','identify','photo','wiki','inaturalist'] as $path) {
+        foreach (['projects','search','identify','photo','wiki','inaturalist','trefle'] as $path) {
             register_rest_route('owpn/v1', '/'.$path, [
                 'methods'=>'POST', 'callback'=>[__CLASS__, $path], 'permission_callback'=>[__CLASS__, 'permission']
             ]);
@@ -447,6 +461,80 @@ class OW_Plant_Search {
         set_transient($cache,$out,6*HOUR_IN_SECONDS);
         return $out;
     }
+    // Independent quota: one atomic, fixed-window site counter and a best-effort visitor limit.
+    private static function trefle_rate() {
+        global $wpdb;
+        $base = (int)floor(time()/60)*100;
+        $visitor='owpn_tr_'.substr(hash_hmac('sha256',(string)($_SERVER['REMOTE_ADDR'] ?? ''),wp_salt('auth')),0,24).'_'.floor(time()/60);
+        $n=(int)get_transient($visitor);
+        if ($n >= 12) return false;
+        $option='owpn_trefle_window';
+        add_option($option,'0','',false);
+        $updated=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value = CASE WHEN CAST(option_value AS UNSIGNED) < %d THEN %d ELSE CAST(option_value AS UNSIGNED)+1 END WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d",$base,$base+1,$option,$base+45));
+        wp_cache_delete($option,'options');
+        if ($updated !== 1) return false;
+        set_transient($visitor,$n+1,120);
+        return true;
+    }
+    private static function trefle_request($path,$params) {
+        $token=self::trefle_token();
+        if ($token==='') return self::error('Trefle is not connected yet. The website administrator needs to save a Trefle API token in Settings > Plant Search.',503);
+        if (!in_array($path,['plants','plants/search'],true)) return self::error('Invalid Trefle request.',400);
+        if (!self::trefle_rate()) return self::error('The Trefle request limit has been reached. Please wait a minute.',429);
+        $params['token']=$token;
+        // Fixed HTTPS host, no redirects, no raw upstream errors or URLs in REST responses.
+        $url=self::TREFLE_API.$path.'?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
+        $response=wp_safe_remote_get($url,[
+            'timeout'=>25,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.4.0 ('.home_url('/').')']
+        ]);
+        if (is_wp_error($response)) return self::error('Trefle is temporarily unavailable. Please try again later.',502);
+        $code=(int)wp_remote_retrieve_response_code($response);
+        if ($code===401 || $code===403) return self::error('Trefle rejected the token. The website administrator should check the saved Trefle credential.',503);
+        if ($code===429) return self::error('Trefle is rate-limiting requests. Please wait and retry.',429);
+        if ($code!==200) return self::error('Trefle could not load this request. Please try a narrower plant-name search or try again later.',502);
+        $data=json_decode(wp_remote_retrieve_body($response),true);
+        if (!is_array($data['data'] ?? null)) return self::error('Trefle returned an unexpected catalog response.',502);
+        return $data;
+    }
+    public static function trefle($r) {
+        if (self::trefle_token()==='') return self::error('Trefle is not connected yet. The website administrator needs to save a Trefle API token in Settings > Plant Search.',503);
+        $q=trim(sanitize_text_field((string)$r->get_param('q')));
+        if (strlen($q)>160 || ($q!=='' && strlen($q)<2)) return self::error('Enter at least two characters, or leave blank to browse Trefle plants.',400);
+        $size=self::page_size($r); $page=max(1,absint($r->get_param('page'))); $max_page=(int)floor(self::TREFLE_CAP/$size);
+        if ($page>$max_page) return self::error('Trefle limits deep pagination to 50,000 records per query. Search for a scientific or common name to explore further.',400);
+        $cache='owpn_trefle_v140_'.md5(wp_json_encode([$q,$page,$size]));
+        $saved=get_transient($cache); if (is_array($saved)) return $saved;
+        $params=['page'=>$page,'per_page'=>$size];
+        if ($q!=='') $params['q']=$q;
+        $data=self::trefle_request($q===''?'plants':'plants/search',$params);
+        if (is_wp_error($data)) return $data;
+        $rows=$data['data']; $meta=is_array($data['meta'] ?? null) ? $data['meta'] : [];
+        if ((isset($meta['per_page']) && absint($meta['per_page'])!==$size) || count($rows)>$size) return self::error('Trefle returned an inconsistent page size; no results were skipped.',502);
+        $total=isset($meta['total']) && is_numeric($meta['total']) ? absint($meta['total']) : null;
+        $links=is_array($data['links'] ?? null) ? $data['links'] : [];
+        $next=is_string($links['next'] ?? null) && $links['next']!=='';
+        if ($next && count($rows)!==$size) return self::error('Trefle returned an incomplete page. Please retry with a smaller batch.',502);
+        $items=[];
+        foreach ($rows as $row) {
+            if (!is_array($row)) continue;
+            $id=absint($row['id'] ?? 0); $name=self::name_value($row['scientific_name'] ?? '');
+            $slug=self::name_value($row['slug'] ?? '');
+            if (!$id || !$name || !$slug || !preg_match('/^[a-zA-Z0-9-]{1,220}$/D',$slug)) continue;
+            $author=self::name_value($row['author'] ?? ''); $common=self::name_value($row['common_name'] ?? '');
+            // Collection image URLs do not establish reuse rights; retain licensed iNaturalist photo lookup.
+            $items[]=['name'=>$name,'full'=>trim($name.' '.$author),'names'=>$common?[$common]:[],
+                'genus'=>self::name_value($row['genus'] ?? ''),'family'=>self::name_value($row['family'] ?? ''),
+                'trefle'=>'https://trefle.io/explore/species/'.rawurlencode($slug),'trefleId'=>$id,
+                'source'=>'Trefle','images'=>[],'photoToken'=>self::photo_token($name)];
+        }
+        if ($rows && !$items) return self::error('Trefle returned no valid species records. Please retry.',502);
+        $more=$next && $page<$max_page;
+        $limited=!$more && $page >= $max_page && ($total===null || $total>self::TREFLE_CAP);
+        $out=['items'=>$items,'total'=>$total,'more'=>$more,'limited'=>$limited];
+        set_transient($cache,$out,6*HOUR_IN_SECONDS);
+        return $out;
+    }
     public static function search($r) {
         $ok=self::ready(); if (is_wp_error($ok)) return $ok;
         $q=trim(sanitize_text_field((string)$r->get_param('q')));
@@ -505,22 +593,22 @@ class OW_Plant_Search {
     public static function shortcode() {
         $s = self::settings();
         $id = wp_unique_id('owpn-');
-        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.3.1.css',__FILE__),[],'1.3.1');
-        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.3.1.js',__FILE__),[],'1.3.1',true);
+        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.4.0.css',__FILE__),[],'1.4.0');
+        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.4.0.js',__FILE__),[],'1.4.0',true);
         ob_start(); ?>
         <section class="owpn" data-endpoint="<?php echo esc_url(rest_url('owpn/v1/')); ?>" data-nonce="<?php echo esc_attr(is_user_logged_in() ? wp_create_nonce('wp_rest') : ''); ?>">
-          <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse the Pl@ntNet and iNaturalist plant databases, or identify a plant from a photograph.</p></header>
+          <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse iNaturalist, Pl@ntNet and Trefle plant databases, or identify a plant from a photograph.</p></header>
           <div class="owpn-body">
           <?php if (!$s['public'] && !is_user_logged_in()): ?>
             <p class="owpn-note"><?php echo !self::key() ? 'The embedded search is awaiting API configuration.' : 'Sign in to use the embedded search.'; ?> You can still <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">open Pl@ntNet directly</a>.</p>
           <?php else: ?>
-            <div class="owpn-options"><label>Plant database<select data-role="source"><option value="inaturalist">iNaturalist — all plants</option><option value="plantnet">Pl@ntNet</option></select></label><label>Pl@ntNet flora<select data-role="project"><option value="all">All Pl@ntNet projects</option><option value="k-world-flora">World flora</option></select></label><label>Plant names<select data-role="lang"><option value="en">English</option><option value="he">עברית</option><option value="ar">العربية</option><option value="fr">Français</option><option value="es">Español</option></select></label></div>
+            <div class="owpn-options"><label>Plant database<select data-role="source"><option value="inaturalist">iNaturalist — all plants</option><option value="plantnet">Pl@ntNet</option><option value="trefle">Trefle<?php echo self::trefle_token() ? '' : ' (setup required)'; ?></option></select></label><label>Pl@ntNet flora<select data-role="project"><option value="all">All Pl@ntNet projects</option><option value="k-world-flora">World flora</option></select></label><label>Plant names<select data-role="lang"><option value="en">English</option><option value="he">עברית</option><option value="ar">العربية</option><option value="fr">Français</option><option value="es">Español</option></select></label></div>
             <div class="owpn-browse-options"><label>Plants per batch<select data-role="size"><option value="20">20 plants</option><option value="50" selected>50 plants</option><option value="100">100 plants</option></select></label><label class="owpn-auto-label"><input type="checkbox" data-role="auto" checked> Automatically load more as you scroll</label></div>
             <form data-role="search"><label for="<?php echo esc_attr($id); ?>">Plant name or genus</label><div class="owpn-searchline"><input id="<?php echo esc_attr($id); ?>" name="q" placeholder="e.g. olive or Olea europaea (blank = all plants)" maxlength="80"><button type="submit">Search plants</button><button type="button" data-role="browse" class="owpn-secondary">Browse all plants</button></div><small data-role="search-help">Browse all active iNaturalist plant species or search by common or scientific name.</small></form>
             <?php if ($s['photos'] && self::key()): ?><details class="owpn-photo"><summary>Identify a plant from a photo</summary><form data-role="identify"><label>Plant photo (JPG / PNG, max 5 MB)<input type="file" name="photo" accept="image/jpeg,image/png" required></label><label>Plant part<select name="organ"><option value="auto">Detect automatically</option><option value="flower">Flower</option><option value="leaf">Leaf</option><option value="fruit">Fruit</option><option value="bark">Bark</option></select></label><label class="owpn-consent"><input type="checkbox" name="consent" value="yes" required> I agree to send this photo to Pl@ntNet for identification. Avoid personal photos and location metadata.</label><button type="submit">Identify plant</button></form><small>Predictions are not confirmation of species or edibility.</small></details><?php endif; ?>
             <div data-role="status" role="status" aria-live="polite"></div><div data-role="results" class="owpn-results"></div><div class="owpn-pagination" data-role="pagination" hidden><div data-role="progress" class="owpn-progress" aria-live="polite"></div><button type="button" data-role="more" hidden>Load more plants</button></div>
           <?php endif; ?>
-          <footer>Powered by <a href="https://my.plantnet.org/" target="_blank" rel="noopener noreferrer">Pl@ntNet</a> · <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">Explore Pl@ntNet</a> · <a href="https://www.inaturalist.org/taxa/47126-Plantae" target="_blank" rel="noopener noreferrer">Explore iNaturalist plants</a></footer>
+          <footer>Powered by <a href="https://my.plantnet.org/" target="_blank" rel="noopener noreferrer">Pl@ntNet</a> · <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">Explore Pl@ntNet</a> · <a href="https://www.inaturalist.org/taxa/47126-Plantae" target="_blank" rel="noopener noreferrer">Explore iNaturalist plants</a> · <a href="https://trefle.io/" target="_blank" rel="noopener noreferrer">Explore Trefle</a></footer>
           </div>
         </section>
         <?php return ob_get_clean();

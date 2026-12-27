@@ -197,6 +197,7 @@
       const gb = link(item.gbif,"GBIF species data","www.gbif.org");
       if (pn) actions.append(pn); if (gb) actions.append(gb);
       const inat = link(item.inaturalist,"Explore on iNaturalist","www.inaturalist.org"); if (inat) actions.append(inat);
+      const trefle = link(item.trefle,"Explore on Trefle","trefle.io"); if (trefle) actions.append(trefle);
       const wiki = wikiFallback(item,language);
       if (wiki) actions.append(wiki);
       card.append(actions);
@@ -222,9 +223,11 @@
         // World flora remains available even if the additional flora list fails.
       }
     }
+    const catalogName = value => value === "inaturalist" ? "iNaturalist" : value === "trefle" ? "Trefle" : "Pl@ntNet";
     function updateHelp() {
       if (help) help.textContent = source.value === "inaturalist"
         ? "Browse the full active iNaturalist plant catalog or search by common or scientific name. Scroll down to load the next batch; the Pl@ntNet flora setting does not filter iNaturalist."
+        : source.value === "trefle" ? "Browse Trefle plants or search by scientific or common name. Scroll down to load more. Trefle limits paging to 50,000 records per query; use plant-name search to explore beyond that limit. Common names come from Trefle; selected language controls Wikipedia."
         : "Browse every species in the selected Pl@ntNet flora or enter a scientific-name prefix. Scroll down to load the next batch. All-projects browsing uses World flora for photo identification.";
     }
     function countLabel(catalog) {
@@ -234,7 +237,7 @@
     function showProgress(catalog,hasMore) {
       if (!pagination || !progress) return;
       pagination.hidden = results.children.length === 0 && !hasMore;
-      progress.textContent = countLabel(catalog) + (hasMore ? (auto && auto.checked && !autoPaused ? " · Scroll down for more" : " · Select Load more to continue") : " · End of available results");
+      progress.textContent = countLabel(catalog) + (active && active.limited ? " · Trefle paging limit reached; search by name for more" : hasMore ? (auto && auto.checked && !autoPaused ? " · Scroll down for more" : " · Select Load more to continue") : " · End of available results");
     }
     async function runSearch(append = false) {
       if (busy) return;
@@ -242,24 +245,24 @@
         const q=search.elements.q.value.trim();
         if (q && q.length<2) {notice("Enter at least two characters, or leave blank to browse all plants.",true); return;}
         const batch=size ? Number(size.value) : 20;
-        active = {q, source:source.value, project:project.value, lang:lang.value, size:[20,50,100].includes(batch)?batch:20, page:0, after:0, total:null};
+        active = {q, source:source.value, project:project.value, lang:lang.value, size:[20,50,100].includes(batch)?batch:20, page:0, after:0, total:null, limited:false};
         clearResults(); more.hidden=true;
       }
       if (!active) return;
       const query = {...active,page:active.page+1};
-      const catalog = query.source === "inaturalist" ? "iNaturalist" : "Pl@ntNet";
+      const catalog = catalogName(query.source);
       setBusy(true);
       notice(append ? "Loading up to "+query.size+" more "+catalog+" plants ("+results.children.length.toLocaleString()+" loaded)..." : query.q ? "Searching "+catalog+"..." : "Loading "+catalog+" plants...");
       try {
-        const data = await api(query.source === "inaturalist" ? "inaturalist" : "search",{q:query.q,project:query.project,lang:query.lang,page:query.page,after:query.after,size:query.size});
+        const data = await api(query.source === "inaturalist" ? "inaturalist" : query.source === "trefle" ? "trefle" : "search",{q:query.q,project:query.project,lang:query.lang,page:query.page,after:query.after,size:query.size});
         if (!Array.isArray(data.items)) throw Error("Unexpected catalog response.");
         const unique = data.items.filter(item => {
-          const key=item.inaturalist || ((item.plantnet || "")+"|"+item.name);
+          const key=item.trefleId ? "trefle:"+item.trefleId : item.inaturalist || item.trefle || ((item.plantnet || "")+"|"+item.name);
           if(seen.has(key)) return false;
           seen.add(key); return true;
         });
         drawItems(unique,query.lang);
-        active = {...query,after:Number(data.nextCursor || 0),total:query.page===1 && typeof data.total==="number" ? data.total : query.total};
+        active = {...query,after:Number(data.nextCursor || 0),total:query.page===1 && typeof data.total==="number" ? data.total : query.total,limited:data.limited===true};
         // Repeated pages must not trigger an infinite request loop.
         const repeated = append && data.items.length > 0 && unique.length === 0;
         more.hidden = !data.more || repeated;
@@ -267,6 +270,7 @@
         const count=results.children.length;
         const label=countLabel(catalog);
         if (repeated) notice(label+". No new species were returned; pagination stopped to avoid duplicate results.",true);
+        else if (active.limited) notice(label+". Trefle paging limit reached. Search by scientific or common name to explore other plants.");
         else notice(count ? label + (more.hidden ? " · End of available results" : "") : "No matching plants. Try another name or database.");
         showProgress(catalog,!more.hidden);
       } catch (err) {
@@ -292,7 +296,7 @@
     search.addEventListener("submit", e => {e.preventDefault(); runSearch();});
     more.addEventListener("click", () => {if (active) runSearch(true);});
     if (size) size.addEventListener("change",() => runSearch());
-    if (auto) auto.addEventListener("change",() => {if (active && active.page) showProgress(active.source === "inaturalist" ? "iNaturalist" : "Pl@ntNet",!more.hidden);});
+    if (auto) auto.addEventListener("change",() => {if (active && active.page) showProgress(catalogName(active.source),!more.hidden);});
     window.addEventListener("scroll",scheduleScroll,{passive:true,capture:true});
     source.addEventListener("change",() => {updateHelp(); runSearch();});
     browse.addEventListener("click",() => {search.elements.q.value=""; runSearch();});

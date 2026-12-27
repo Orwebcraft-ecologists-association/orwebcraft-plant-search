@@ -1,5 +1,5 @@
 === Orwebcraft Plant Search ===
-Version: 1.3.1
+Version: 1.4.0
 Requires WordPress 6.0 or later and PHP 7.4 or later.
 
 INSTALL
@@ -9,7 +9,7 @@ INSTALL
 4. Settings > Plant Search: set the key (or define OW_PLANTNET_API_KEY
    in wp-config.php), save and test while signed in. Never expose your key
    in page content, JavaScript or screenshots.
-5. Optionally enable photo identification and public access.
+5. Optionally enable photo identification and public access. To enable Trefle, create a free account at https://trefle.io/, confirm your email and enter the private token in Settings > Plant Search > Trefle API token. Save, then use Test Trefle connection. Leave the Pl@ntNet API key field blank to preserve it.
 6. Add [orwebcraft_plantnet_search] to a WordPress Shortcode block.
    Suggested page: /plantnet-plant-search/
 7. Test in a signed-out/incognito session; verify page caching does not
@@ -79,3 +79,5 @@ VERSION 1.3.0: Two live source catalogs: iNaturalist (active species in Plantae,
 
 VERSION 1.3.1: Both catalogs support 20/50/100 species per batch (50 by default), a persistent loaded-species counter, manual Load more, and optional continuous loading near the bottom while scrolling. No background crawl. Automatic loading pauses on a failed request; use Load more to retry. Repeated results are suppressed, and duplicate-only pages stop further requests. Wikipedia enrichment remains in 20-item batches, and licensed photos load lazily. Changing batch size resets pagination. iNaturalist reports a total when available; Pl@ntNet shows the loaded count only.
 
+
+VERSION 1.4.0: Trefle is the third live source. Its server-side token is stored separately and never returned in public REST responses or included in the plugin ZIP. Search main plant species by scientific or common name; select 20/50/100 results per batch, manual or scroll loading, and view Trefle and Wikipedia links. The provider supports paging at most 50,000 rows per query; narrow by name to access other taxa. The collection API does not provide adequate photo attribution, so the existing licensed iNaturalist photo lookup is used. The independent Trefle global site limit is 45 uncached requests per minute (12 best-effort per visitor), under the provider free plan of 60/min; results are cached for six hours. No bulk download. A credential is required to perform live tests. The JavaScript catalog mock tests and syntax checks passed; PHP runtime and credentialed Trefle live testing are pending. See https://docs.trefle.io/docs/guides/getting-started/ and https://docs.trefle.io/docs/guides/pagination/.

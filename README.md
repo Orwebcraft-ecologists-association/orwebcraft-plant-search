@@ -1,9 +1,9 @@
 # Orwebcraft Plant Search
 
-An independent WordPress integration for biodiversity education by **Orwebcraft Ecologist Association**. Explore the live plant catalogs of Pl@ntNet and iNaturalist, compare licensed reference photographs, and open species articles on Wikipedia.
+An independent WordPress integration for biodiversity education by **Orwebcraft Ecologist Association**. Explore the live plant catalogs of Pl@ntNet, iNaturalist and Trefle, compare licensed reference photographs, and open species articles on Wikipedia.
 
 - [Live Plant Search Engine](https://donations.orwebcraft.com/plantnet-plant-search/)
-- [Download the installable WordPress plugin, v1.3.1](docs/downloads/orwebcraft-plantnet-search-1.3.1.zip)
+- [Download the installable WordPress plugin, v1.4.0](docs/downloads/orwebcraft-plantnet-search-1.4.0.zip)
 - [Plugin source](orwebcraft-plantnet-search/)
 - [Project website on GitHub Pages](https://orwebcraft-ecologists-association.github.io/orwebcraft-plant-search/)
 
@@ -11,7 +11,8 @@ An independent WordPress integration for biodiversity education by **Orwebcraft 
 
 - Browse all active iNaturalist plant species in live batches; search common or scientific names.
 - Browse Pl@ntNet's all-projects catalog or select a regional flora; search scientific-name prefixes.
-- Both catalogs retain Browse all plants and Load more; select 20, 50 (default), or 100 plants per batch and optionally load additional batches as you scroll. A loaded-species counter tracks progress. 
+- Explore the Trefle main-species catalog with scientific and common-name searches, source links, and licensed iNaturalist reference photographs. Trefle limits paging to 50,000 records per query; narrower searches reach other plants.
+- All three catalogs retain Browse all plants and Load more; select 20, 50 (default), or 100 plants per batch and optionally load additional batches as you scroll. A loaded-species counter tracks progress. 
 - Reference photographs with source links and license/photographer attribution when eligible images are available.
 - Wikipedia article resolution, including available English, Hebrew, Arabic, French and Spanish language editions; search fallback.
 - Optional photo identification via Pl@ntNet, with an explicit upload-consent prompt and a local preview.
@@ -24,13 +25,14 @@ Requires WordPress 6.0+ and PHP 7.4+. Use a supported PHP release on production.
 1. Download the ZIP above; do not upload GitHub's whole repository archive as a plugin.
 2. In WordPress, go to **Plugins → Add New Plugin → Upload Plugin**, upload the ZIP and activate it.
 3. For Pl@ntNet search and identification, obtain your own API key at [my.plantnet.org](https://my.plantnet.org/). Set it in **Settings → Plant Search** (or define `OW_PLANTNET_API_KEY` in server-side `wp-config.php`). Never put a key into this repository, public JavaScript or a page.
-4. Configure public access and optional photo identification. Add this shortcode to a WordPress page:
+4. Create a free account at [Trefle](https://trefle.io/), confirm your email and enter the private Trefle token in **Settings → Plant Search** (or define `OW_TREFLE_API_TOKEN` in server-side `wp-config.php`). Save and run Test Trefle connection. Leave the Pl@ntNet field blank to preserve the installed key.
+5. Configure public access and optional photo identification. Add this shortcode to a WordPress page:
 
 ```text
 [orwebcraft_plantnet_search]
 ```
 
-5. Test signed-out access, site caching/nonces, photo identification and quota behavior before opening the service to visitors.
+6. Test signed-out access, site caching/nonces, photo identification and quota behavior before opening the service to visitors.
 
 The iNaturalist catalog is available without a Pl@ntNet key when the site's access setting allows use. The GitHub Pages project site is a static landing page; WordPress and PHP are required to execute the plugin.
 
@@ -38,11 +40,16 @@ The iNaturalist catalog is available without a Pl@ntNet key when the site's acce
 
 - [Pl@ntNet API documentation](https://my.plantnet.org/doc/api/taxonomy) and [terms](https://my.plantnet.org/terms_of_use)
 - [iNaturalist API](https://api.inaturalist.org/v1/docs/) and [recommended practices](https://www.inaturalist.org/pages/api+recommended+practices)
+- [Trefle API documentation](https://docs.trefle.io/docs/guides/getting-started/) and [pagination limits](https://docs.trefle.io/docs/guides/pagination/)
 - [Wikimedia / MediaWiki API](https://www.mediawiki.org/wiki/API:Main_page)
 
-The plugin sends catalog queries and optional user-consented images to the relevant services. Pl@ntNet credentials are not sent to iNaturalist or Wikimedia. Thumbnails load from their credited third-party source. Administrators should update their site's privacy notice and confirm provider plan, attribution, license, and usage requirements. Reference photos are not guaranteed for every species; identifiers are educational predictions, not proof of safe edibility or handling. Hosting-level rate limiting is recommended for high traffic.
+The plugin sends catalog queries and optional user-consented images to the relevant services. Each provider receives only its own credential. Trefle queries use a separate server-only token and a separate rate limit. Trefle record image URLs are not rendered without verifiable usage rights; licensed iNaturalist reference photo lookup is used instead. Thumbnails load from their credited third-party source. Administrators should update their site's privacy notice and confirm provider plan, attribution, license, and usage requirements. Reference photos are not guaranteed for every species; identifiers are educational predictions, not proof of safe edibility or handling. Hosting-level rate limiting is recommended for high traffic.
 
 ## Validation and release
+
+Version 1.4.0 adds Trefle as the third live database. JavaScript tests passed for all three catalog modes, 20/50/100 batch sizes, missing-token handling, Trefle name search and paging cap, scroll and manual paging, and Wikipedia batches. The live WordPress installation is pending sign-in, and live Trefle API tests require the site's administrator to enter a valid token. PHP runtime validation is pending installation.
+
+[Version 1.3.1 ZIP](docs/downloads/orwebcraft-plantnet-search-1.3.1.zip) remains available. SHA-256 for v1.4.0: **ffb08fb97e74ffd93545ebd6231276f1224769be9e2e312d049ceece53abc0cf**.
 
 Version 1.3.1 retains Browse all plants for both catalogs and adds selectable batch sizes, scroll-triggered loading, duplicate filtering, an error pause with manual retry, and a progress counter. Local JavaScript tests passed for both catalog modes, all batch sizes, manual and automatic loading, retry, and Wikipedia request batching. Version 1.3.1 is now installed on the live Orwebcraft WordPress website. Live testing confirmed the default 50-species batch, Browse all plants restarting iNaturalist, automatic scrolling reaching 100 iNaturalist species, and manual Load more reaching 100 Pl@ntNet species. The iNaturalist total reported at testing was 285,857 species. Provider requests can take several seconds to complete. Previously, live testing of version 1.3.0 verified two pages of both catalogs (40 unique results per source), common-name search, reference photographs and Wikipedia links. Full photo-upload identification, signed-out/mobile behavior and every taxon have not been exhaustively tested.
 
@@ -50,4 +57,4 @@ Version 1.3.1 retains Browse all plants for both catalogs and adds selectable ba
 
 ## License
 
-Plugin code: GPL-2.0-or-later, as declared in the PHP header. The third-party plant data, images, names and brands remain subject to their own terms and licenses. This independent project is not an official product of Pl@ntNet, iNaturalist or Wikimedia.
+Plugin code: GPL-2.0-or-later, as declared in the PHP header. The third-party plant data, images, names and brands remain subject to their own terms and licenses. This independent project is not an official product of Pl@ntNet, iNaturalist, Trefle or Wikimedia.
