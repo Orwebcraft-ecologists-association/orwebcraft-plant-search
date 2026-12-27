@@ -3,7 +3,7 @@
 An independent WordPress integration for biodiversity education by **Orwebcraft Ecologist Association**. Explore the live plant catalogs of Pl@ntNet, iNaturalist and Trefle, compare licensed reference photographs, and open species articles on Wikipedia.
 
 - [Live Plant Search Engine](https://donations.orwebcraft.com/plantnet-plant-search/)
-- [Download the installable WordPress plugin, v1.4.0](docs/downloads/orwebcraft-plantnet-search-1.4.0.zip)
+- [Download the installable WordPress plugin, v1.5.0](docs/downloads/orwebcraft-plantnet-search-1.5.0.zip)
 - [Plugin source](orwebcraft-plantnet-search/)
 - [Project website on GitHub Pages](https://orwebcraft-ecologists-association.github.io/orwebcraft-plant-search/)
 
@@ -14,7 +14,7 @@ An independent WordPress integration for biodiversity education by **Orwebcraft 
 - Explore the Trefle main-species catalog with scientific and common-name searches, source links, and licensed iNaturalist reference photographs. Trefle limits paging to 50,000 records per query; narrower searches reach other plants.
 - All three catalogs retain Browse all plants and Load more; select 20, 50 (default), or 100 plants per batch and optionally load additional batches as you scroll. A loaded-species counter tracks progress. 
 - Reference photographs with source links and license/photographer attribution when eligible images are available.
-- Wikipedia article resolution, including available English, Hebrew, Arabic, French and Spanish language editions; search fallback.
+- 68 plant-name/Wikipedia language choices, starting with the visitor's browser language automatically on every page visit. Manual selection is available; unsupported browser languages fall back to English. Provider common-name coverage varies: Pl@ntNet uses its live supported-language list, iNaturalist uses its locale preference, and Trefle supplies its own common names. Wikipedia falls back to English or scientific-name search. Interface controls remain in English.
 - Optional photo identification via Pl@ntNet, with an explicit upload-consent prompt and a local preview.
 - Server-side API key handling, caching, and best-effort rate limits. No bulk copy of the external catalogs.
 
@@ -47,7 +47,11 @@ The plugin sends catalog queries and optional user-consented images to the relev
 
 ## Validation and release
 
-Version 1.4.0 adds Trefle as the third live database. JavaScript tests passed for all three catalog modes, 20/50/100 batch sizes, missing-token handling, Trefle name search and paging cap, scroll and manual paging, and Wikipedia batches. Version 1.4.0 is installed on the live Orwebcraft WordPress site. Live testing verified the three-catalog selector, 50 results from each existing catalog, the clear missing-token message when selecting Trefle, and the separate Trefle token setting and diagnostic button. The existing Pl@ntNet key remains configured. Live Trefle API requests remain pending a valid token from the site's administrator.
+Version 1.5.0 expands language selection from 5 to 68 languages plus automatic browser preference. JavaScript tests passed for regional/script locale variants, multiple browser preferences, unsupported-language fallback, manual language selection, returning to browser language, and all existing catalog and pagination behavior. Full live provider testing is not exhaustive. SHA-256 for v1.5.0: **f875926721fa369bf45cb5d63b062684679e1cb8fe0a62f655c9470f6ad20423**.
+
+[Version 1.4.0 ZIP](docs/downloads/orwebcraft-plantnet-search-1.4.0.zip) remains available.
+
+Version 1.4.0 adds Trefle as the third live database. JavaScript tests passed for all three catalog modes, 20/50/100 batch sizes, missing-token handling, Trefle name search and paging cap, scroll and manual paging, and Wikipedia batches. Version 1.4.0 is installed on the live Orwebcraft WordPress site. Live testing verified the three-catalog selector, 50 results from each existing catalog, the clear missing-token message when selecting Trefle, and the separate Trefle token setting and diagnostic button. The existing Pl@ntNet key remains configured. The site administrator subsequently reported that the Trefle connection is configured and working.
 
 [Version 1.3.1 ZIP](docs/downloads/orwebcraft-plantnet-search-1.3.1.zip) remains available. SHA-256 for v1.4.0: **ffb08fb97e74ffd93545ebd6231276f1224769be9e2e312d049ceece53abc0cf**.
 

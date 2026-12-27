@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Orwebcraft Plant Search
  * Description: Plant catalogs from iNaturalist, Pl@ntNet and Trefle, with optional Pl@ntNet photo identification.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Orwebcraft Ecologist Association
@@ -16,6 +16,77 @@ class OW_Plant_Search {
     const TREFLE_API = 'https://trefle.io/api/v1/';
     const TREFLE_CAP = 50000;
     const PAGE_SIZE = 20;
+    // First-party locale choices; each code is a valid Wikipedia language edition.
+    const LANGUAGES = [
+        'en'=>'English',
+        'he'=>'Hebrew / עברית',
+        'ar'=>'Arabic / العربية',
+        'fr'=>'French / Français',
+        'es'=>'Spanish / Español',
+        'pt'=>'Portuguese / Português',
+        'de'=>'German / Deutsch',
+        'it'=>'Italian / Italiano',
+        'ru'=>'Russian / Русский',
+        'uk'=>'Ukrainian / Українська',
+        'nl'=>'Dutch / Nederlands',
+        'pl'=>'Polish / Polski',
+        'tr'=>'Turkish / Türkçe',
+        'el'=>'Greek / Ελληνικά',
+        'cs'=>'Czech / Čeština',
+        'sk'=>'Slovak / Slovenčina',
+        'hu'=>'Hungarian / Magyar',
+        'ro'=>'Romanian / Română',
+        'bg'=>'Bulgarian / Български',
+        'sr'=>'Serbian / Српски',
+        'hr'=>'Croatian / Hrvatski',
+        'sl'=>'Slovenian / Slovenščina',
+        'mk'=>'Macedonian / Македонски',
+        'sq'=>'Albanian / Shqip',
+        'be'=>'Belarusian / Беларуская',
+        'et'=>'Estonian / Eesti',
+        'lv'=>'Latvian / Latviešu',
+        'lt'=>'Lithuanian / Lietuvių',
+        'fi'=>'Finnish / Suomi',
+        'sv'=>'Swedish / Svenska',
+        'da'=>'Danish / Dansk',
+        'no'=>'Norwegian / Norsk',
+        'is'=>'Icelandic / Íslenska',
+        'ca'=>'Catalan / Català',
+        'eu'=>'Basque / Euskara',
+        'gl'=>'Galician / Galego',
+        'br'=>'Breton / Brezhoneg',
+        'lb'=>'Luxembourgish / Lëtzebuergesch',
+        'oc'=>'Occitan / Occitan',
+        'cy'=>'Welsh / Cymraeg',
+        'ga'=>'Irish / Gaeilge',
+        'fa'=>'Persian / فارسی',
+        'zh'=>'Chinese / 中文',
+        'ja'=>'Japanese / 日本語',
+        'ko'=>'Korean / 한국어',
+        'vi'=>'Vietnamese / Tiếng Việt',
+        'th'=>'Thai / ไทย',
+        'id'=>'Indonesian / Bahasa Indonesia',
+        'ms'=>'Malay / Bahasa Melayu',
+        'tl'=>'Tagalog / Filipino',
+        'hi'=>'Hindi / हिन्दी',
+        'bn'=>'Bengali / বাংলা',
+        'ta'=>'Tamil / தமிழ்',
+        'te'=>'Telugu / తెలుగు',
+        'mr'=>'Marathi / मराठी',
+        'ur'=>'Urdu / اردو',
+        'ne'=>'Nepali / नेपाली',
+        'ml'=>'Malayalam / മലയാളം',
+        'kn'=>'Kannada / ಕನ್ನಡ',
+        'gu'=>'Gujarati / ગુજરાતી',
+        'si'=>'Sinhala / සිංහල',
+        'hy'=>'Armenian / Հայերեն',
+        'ka'=>'Georgian / ქართული',
+        'kk'=>'Kazakh / Қазақша',
+        'sw'=>'Swahili / Kiswahili',
+        'af'=>'Afrikaans',
+        'eo'=>'Esperanto',
+        'mi'=>'Māori / Te reo Māori'
+    ];
 
     public static function boot() {
         add_action('admin_menu', [__CLASS__, 'menu']);
@@ -206,7 +277,33 @@ class OW_Plant_Search {
     }
     private static function language($r) {
         $lang = sanitize_key((string)$r->get_param('lang'));
-        return in_array($lang,['en','he','ar','fr','es'],true) ? $lang : 'en';
+        return array_key_exists($lang,self::LANGUAGES) ? $lang : 'en';
+    }
+    private static function inat_locale($lang) {
+        // Wikipedia uses no/tl; iNaturalist's locale keys use nb/fil.
+        return ['no'=>'nb','tl'=>'fil'][$lang] ?? $lang;
+    }
+    private static function plantnet_language($lang) {
+        if ($lang==='en') return 'en';
+        $supported=get_transient('owpn_languages_v150');
+        if (!is_array($supported)) {
+            $rows=self::request('languages',[]);
+            $supported=[];
+            if (!is_wp_error($rows)) {
+                foreach ($rows as $code) {
+                    if (is_string($code) && preg_match('/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$/D',$code)) $supported[strtolower($code)]=$code;
+                }
+            }
+            if ($supported) set_transient('owpn_languages_v150',$supported,DAY_IN_SECONDS);
+            else {
+                // Known previously working languages and documented examples; retry discovery later.
+                foreach (['en','he','ar','fr','es','pt','de','it','cs'] as $code) $supported[$code]=$code;
+                set_transient('owpn_languages_v150',$supported,15*MINUTE_IN_SECONDS);
+            }
+        }
+        $aliases=['no'=>['no','nb'],'tl'=>['tl','fil'],'zh'=>['zh','zh-cn','zh-hans','zh-tw','zh-hant']];
+        foreach ($aliases[$lang] ?? [$lang] as $code) if (isset($supported[$code])) return $supported[$code];
+        return 'en';
     }
     private static function flora_list($lang) {
         $cache = 'owpn_projects_'.$lang;
@@ -226,7 +323,7 @@ class OW_Plant_Search {
     public static function projects($r) {
         $ok = self::ready();
         if (is_wp_error($ok)) return $ok;
-        return self::flora_list(self::language($r));
+        return self::flora_list(self::plantnet_language(self::language($r)));
     }
     private static function project($r,$lang) {
         $id = sanitize_key((string)$r->get_param('project'));
@@ -349,7 +446,7 @@ class OW_Plant_Search {
                 // A single batch of public taxon names; no API key, photo, account or visitor ID.
                 $response=wp_safe_remote_get('https://en.wikipedia.org/w/api.php?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
                     'timeout'=>10,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>524288,
-                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.2.0 ('.home_url('/').')']
+                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
                 ]);
                 if (!is_wp_error($response) && (int)wp_remote_retrieve_response_code($response)===200) {
                     $data=json_decode(wp_remote_retrieve_body($response),true);
@@ -413,15 +510,15 @@ class OW_Plant_Search {
         if (strlen($q)>160 || ($q!=='' && strlen($q)<2)) return self::error('Enter at least two characters, or leave blank to browse all plants.',400);
         $lang=self::language($r);
         $after=absint($r->get_param('after')); $size=self::page_size($r);
-        $cache='owpn_inat_v131_'.md5(wp_json_encode([$q,$lang,$after,$size]));
+        $cache='owpn_inat_v150_'.md5(wp_json_encode([$q,$lang,$after,$size]));
         $saved=get_transient($cache); if (is_array($saved)) return $saved;
         if (!self::inat_rate('catalog')) return self::error('The iNaturalist lookup limit has been reached. Please try again later.',429);
-        $query=['taxon_id'=>47126,'rank'=>'species','is_active'=>'true','order_by'=>'id','order'=>'asc','per_page'=>$size,'locale'=>$lang];
+        $query=['taxon_id'=>47126,'rank'=>'species','is_active'=>'true','order_by'=>'id','order'=>'asc','per_page'=>$size,'locale'=>self::inat_locale($lang)];
         if ($q!=='') $query['q']=$q;
         if ($after) $query['id_above']=$after;
         $response=wp_safe_remote_get('https://api.inaturalist.org/v1/taxa?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
             'timeout'=>20,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.3.1 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('iNaturalist is temporarily unavailable.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -486,7 +583,7 @@ class OW_Plant_Search {
         $url=self::TREFLE_API.$path.'?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
         $response=wp_safe_remote_get($url,[
             'timeout'=>25,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.4.0 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('Trefle is temporarily unavailable. Please try again later.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -539,13 +636,14 @@ class OW_Plant_Search {
         $ok=self::ready(); if (is_wp_error($ok)) return $ok;
         $q=trim(sanitize_text_field((string)$r->get_param('q')));
         if (strlen($q)>160 || ($q!=='' && strlen($q)<2)) return self::error('Enter at least two characters, or leave blank to browse all plants.',400);
-        $lang=self::language($r);
+        $requested=self::language($r); $lang=self::plantnet_language($requested);
+        $language_info=['nameLanguage'=>$lang,'languageFallback'=>$requested!=='en' && $lang==='en'];
         $all=$r->get_param('project')==='all';
         $project=$all ? 'k-world-flora' : self::project($r,$lang);
         if (is_wp_error($project)) return $project;
         $page=max(1,min(100000,absint($r->get_param('page')))); $size=self::page_size($r);
         $cache='owpn_species_v131_'.md5(wp_json_encode([$q,$lang,$all ? 'all' : $project,$page,$size]));
-        $saved=get_transient($cache); if (is_array($saved)) return $saved;
+        $saved=get_transient($cache); if (is_array($saved)) return array_merge($saved,$language_info);
         $params=['lang'=>$lang,'page'=>$page,'pageSize'=>$size];
         if ($q!=='') $params['prefix']=$q;
         $rows=self::request($all ? 'species' : 'projects/'.rawurlencode($project).'/species',$params);
@@ -557,7 +655,7 @@ class OW_Plant_Search {
         }
         $out=['items'=>$items,'more'=>count($rows)>=$size && $page<100000];
         set_transient($cache,$out,6*HOUR_IN_SECONDS);
-        return $out;
+        return array_merge($out,$language_info);
     }
     public static function identify($r) {
         $s = self::settings();
@@ -571,7 +669,7 @@ class OW_Plant_Search {
         if (!$size || $size>5*1024*1024) return self::error('Photos must be smaller than 5 MB.',400);
         $info = @getimagesize($file['tmp_name']);
         if (!$info || !in_array($info[2],[IMAGETYPE_JPEG,IMAGETYPE_PNG],true) || $info[0]*$info[1]>25000000) return self::error('Use a JPG or PNG photo of up to 25 megapixels.',400);
-        $lang = self::language($r);
+        $requested=self::language($r); $lang=self::plantnet_language($requested);
         $project = self::project($r,$lang); if (is_wp_error($project)) return $project;
         $organ = sanitize_key((string)$r->get_param('organ'));
         if (!in_array($organ,['auto','leaf','flower','fruit','bark'],true)) $organ='auto';
@@ -588,13 +686,13 @@ class OW_Plant_Search {
             $item = self::species($row,$project);
             if ($item) $items[] = $item;
         }
-        return ['items'=>$items,'more'=>false];
+        return ['items'=>$items,'more'=>false,'nameLanguage'=>$lang,'languageFallback'=>$requested!=='en' && $lang==='en'];
     }
     public static function shortcode() {
         $s = self::settings();
         $id = wp_unique_id('owpn-');
-        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.4.0.css',__FILE__),[],'1.4.0');
-        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.4.0.js',__FILE__),[],'1.4.0',true);
+        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.5.0.css',__FILE__),[],'1.5.0');
+        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.5.0.js',__FILE__),[],'1.5.0',true);
         ob_start(); ?>
         <section class="owpn" data-endpoint="<?php echo esc_url(rest_url('owpn/v1/')); ?>" data-nonce="<?php echo esc_attr(is_user_logged_in() ? wp_create_nonce('wp_rest') : ''); ?>">
           <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse iNaturalist, Pl@ntNet and Trefle plant databases, or identify a plant from a photograph.</p></header>
@@ -602,7 +700,7 @@ class OW_Plant_Search {
           <?php if (!$s['public'] && !is_user_logged_in()): ?>
             <p class="owpn-note"><?php echo !self::key() ? 'The embedded search is awaiting API configuration.' : 'Sign in to use the embedded search.'; ?> You can still <a href="https://identify.plantnet.org/" target="_blank" rel="noopener noreferrer">open Pl@ntNet directly</a>.</p>
           <?php else: ?>
-            <div class="owpn-options"><label>Plant database<select data-role="source"><option value="inaturalist">iNaturalist — all plants</option><option value="plantnet">Pl@ntNet</option><option value="trefle">Trefle<?php echo self::trefle_token() ? '' : ' (setup required)'; ?></option></select></label><label>Pl@ntNet flora<select data-role="project"><option value="all">All Pl@ntNet projects</option><option value="k-world-flora">World flora</option></select></label><label>Plant names<select data-role="lang"><option value="en">English</option><option value="he">עברית</option><option value="ar">العربية</option><option value="fr">Français</option><option value="es">Español</option></select></label></div>
+            <div class="owpn-options"><label>Plant database<select data-role="source"><option value="inaturalist">iNaturalist — all plants</option><option value="plantnet">Pl@ntNet</option><option value="trefle">Trefle<?php echo self::trefle_token() ? '' : ' (setup required)'; ?></option></select></label><label>Pl@ntNet flora<select data-role="project"><option value="all">All Pl@ntNet projects</option><option value="k-world-flora">World flora</option></select></label><label>Plant names and Wikipedia<select data-role="lang"><option value="auto" selected>Browser language (automatic)</option><?php foreach (self::LANGUAGES as $code=>$label): ?><option value="<?php echo esc_attr($code); ?>"><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label></div>
             <div class="owpn-browse-options"><label>Plants per batch<select data-role="size"><option value="20">20 plants</option><option value="50" selected>50 plants</option><option value="100">100 plants</option></select></label><label class="owpn-auto-label"><input type="checkbox" data-role="auto" checked> Automatically load more as you scroll</label></div>
             <form data-role="search"><label for="<?php echo esc_attr($id); ?>">Plant name or genus</label><div class="owpn-searchline"><input id="<?php echo esc_attr($id); ?>" name="q" placeholder="e.g. olive or Olea europaea (blank = all plants)" maxlength="80"><button type="submit">Search plants</button><button type="button" data-role="browse" class="owpn-secondary">Browse all plants</button></div><small data-role="search-help">Browse all active iNaturalist plant species or search by common or scientific name.</small></form>
             <?php if ($s['photos'] && self::key()): ?><details class="owpn-photo"><summary>Identify a plant from a photo</summary><form data-role="identify"><label>Plant photo (JPG / PNG, max 5 MB)<input type="file" name="photo" accept="image/jpeg,image/png" required></label><label>Plant part<select name="organ"><option value="auto">Detect automatically</option><option value="flower">Flower</option><option value="leaf">Leaf</option><option value="fruit">Fruit</option><option value="bark">Bark</option></select></label><label class="owpn-consent"><input type="checkbox" name="consent" value="yes" required> I agree to send this photo to Pl@ntNet for identification. Avoid personal photos and location metadata.</label><button type="submit">Identify plant</button></form><small>Predictions are not confirmation of species or edibility.</small></details><?php endif; ?>

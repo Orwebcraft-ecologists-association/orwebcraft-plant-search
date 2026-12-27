@@ -13,6 +13,28 @@
     root.dataset.ready = "yes";
     const project = role("project"), lang = role("lang"), source = role("source"), browse = role("browse"), help = role("search-help"), status = role("status"),
       results = role("results"), more = role("more"), size = role("size"), auto = role("auto"), pagination = role("pagination"), progress = role("progress");
+    const languages = new Map(Array.from(lang.options).filter(o => o.value !== "auto").map(o => [o.value,o.textContent.trim()]));
+    const safeLanguage = code => languages.has(code) ? code : "en";
+    // Resolve browser preferences locally, before the first catalog request.
+    // Regional and script variants share the corresponding supported base language.
+    const localeAliases = {iw:"he",in:"id",nb:"no",nn:"no",fil:"tl"};
+    function browserLanguage() {
+      const preferences = typeof navigator === "undefined" ? [] : [...(navigator.languages || []),navigator.language];
+      for (const preference of preferences) {
+        if (typeof preference !== "string") continue;
+        const base = preference.toLowerCase().replace(/_/g,"-").split("-")[0];
+        const code = Object.prototype.hasOwnProperty.call(localeAliases,base) ? localeAliases[base] : base;
+        if (languages.has(code)) return code;
+      }
+      return "en";
+    }
+    const detectedLanguage = browserLanguage();
+    const automaticOption = Array.from(lang.options).find(o => o.value === "auto");
+    if (automaticOption) {
+      automaticOption.textContent = "Browser language (automatic) — " + languages.get(detectedLanguage);
+      lang.value = "auto";
+    }
+    const selectedLanguage = () => lang.value === "auto" ? detectedLanguage : safeLanguage(lang.value);
     let active = null, busy = false, floraVersion = 0, autoPaused = false, scrollFrame = false, lastAuto = 0;
     const seen = new Set();
     const setBusy = value => {
@@ -132,7 +154,7 @@
       results.replaceChildren();
     }
     function wikiFallback(item,language) {
-      const wikiLang = ["en","he","ar","fr","es"].includes(language) ? language : "en";
+      const wikiLang = safeLanguage(language);
       const host = wikiLang + ".wikipedia.org";
       return link("https://" + host + "/wiki/Special:Search?search=" + encodeURIComponent(item.name) + "&go=Go","Search Wikipedia",host);
     }
@@ -146,10 +168,10 @@
         cards.forEach(({card,item,wiki}) => {
           if (!card.isConnected || !wiki) return;
           const found = matched.get(item.name);
-          if (!found || !found.url || !["en","he","ar","fr","es"].includes(found.language)) return;
+          if (!found || !found.url || ![safeLanguage(language),"en"].includes(found.language)) return;
           const wikipedia = link(found.url,"Wikipedia" + (found.language !== language ? " (English)" : ""),found.language+".wikipedia.org");
           if (wikipedia) {
-            wikipedia.setAttribute("aria-label","Read about " + item.name + " on " + (found.language === "en" ? "English " : "") + "Wikipedia");
+            wikipedia.setAttribute("aria-label","Read about " + item.name + " on " + (languages.get(found.language) || "English") + " Wikipedia");
             wiki.replaceWith(wikipedia);
           }
         });
@@ -209,7 +231,7 @@
       const version = ++floraVersion;
       const selected = project.value;
       try {
-        const list = await api("projects",{lang:lang.value});
+        const list = await api("projects",{lang:selectedLanguage()});
         if (version !== floraVersion || !Array.isArray(list)) return;
         project.replaceChildren();
         const all = node("option","All Pl@ntNet projects"); all.value = "all"; project.append(all);
@@ -226,9 +248,9 @@
     const catalogName = value => value === "inaturalist" ? "iNaturalist" : value === "trefle" ? "Trefle" : "Pl@ntNet";
     function updateHelp() {
       if (help) help.textContent = source.value === "inaturalist"
-        ? "Browse the full active iNaturalist plant catalog or search by common or scientific name. Scroll down to load the next batch; the Pl@ntNet flora setting does not filter iNaturalist."
-        : source.value === "trefle" ? "Browse Trefle plants or search by scientific or common name. Scroll down to load more. Trefle limits paging to 50,000 records per query; use plant-name search to explore beyond that limit. Common names come from Trefle; selected language controls Wikipedia."
-        : "Browse every species in the selected Pl@ntNet flora or enter a scientific-name prefix. Scroll down to load the next batch. All-projects browsing uses World flora for photo identification.";
+        ? "Browse all active iNaturalist plant species or search by common or scientific name. Common names follow your language preference when available; iNaturalist may supply a fallback. Scroll down to load the next batch."
+        : source.value === "trefle" ? "Browse Trefle plants or search by scientific or common name. Scroll down to load more. Trefle limits paging to 50,000 records per query; use plant-name search to explore beyond that limit. Common names come from Trefle; the selected language controls Wikipedia links."
+        : "Browse every species in the selected Pl@ntNet flora or enter a scientific-name prefix. Scroll down to load the next batch. All-projects browsing uses World flora for photo identification. Common names use the selected language if supported; otherwise Pl@ntNet uses English.";
     }
     function countLabel(catalog) {
       const count=results.children.length;
@@ -245,7 +267,7 @@
         const q=search.elements.q.value.trim();
         if (q && q.length<2) {notice("Enter at least two characters, or leave blank to browse all plants.",true); return;}
         const batch=size ? Number(size.value) : 20;
-        active = {q, source:source.value, project:project.value, lang:lang.value, size:[20,50,100].includes(batch)?batch:20, page:0, after:0, total:null, limited:false};
+        active = {q, source:source.value, project:project.value, lang:selectedLanguage(), size:[20,50,100].includes(batch)?batch:20, page:0, after:0, total:null, limited:false};
         clearResults(); more.hidden=true;
       }
       if (!active) return;
@@ -271,7 +293,7 @@
         const label=countLabel(catalog);
         if (repeated) notice(label+". No new species were returned; pagination stopped to avoid duplicate results.",true);
         else if (active.limited) notice(label+". Trefle paging limit reached. Search by scientific or common name to explore other plants.");
-        else notice(count ? label + (more.hidden ? " · End of available results" : "") : "No matching plants. Try another name or database.");
+        else notice(count ? label + (more.hidden ? " · End of available results" : "") + (data.languageFallback ? " · Pl@ntNet common names use English; Wikipedia uses your chosen language when available." : "") : "No matching plants. Try another name or database.");
         showProgress(catalog,!more.hidden);
       } catch (err) {
         autoPaused = true;
@@ -329,14 +351,14 @@
         if (!file || file.size>5*1024*1024) {notice("Select a JPG or PNG photo under 5 MB.",true); return;}
         if (!identify.elements.consent.checked) {notice("Please agree to send your photo.",true); return;}
         const form = new FormData(identify);
-        form.append("project",project.value); form.append("lang",lang.value);
+        form.append("project",project.value); form.append("lang",selectedLanguage());
         active=null; clearResults(); more.hidden=true;
         setBusy(true); notice("Identifying your plant...");
         try {
           const data = await api("identify",form);
           if (!Array.isArray(data.items)) throw Error("Unexpected identification response.");
           drawItems(data.items,form.get("lang"));
-          notice(data.items.length ? "Possible matches — verify identification before relying on it." : "No matches. Try a clearer photograph.");
+          notice(data.items.length ? "Possible matches: verify identification before relying on it." + (data.languageFallback ? " Pl@ntNet common names use English; Wikipedia uses your chosen language when available." : "") : "No matches. Try a clearer photograph.");
         } catch (err) {notice(err.message || "Identification failed.",true);}
         finally {setBusy(false);}
       });
