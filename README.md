@@ -47,7 +47,7 @@ The plugin sends catalog queries and optional user-consented images to the relev
 
 ## Validation and release
 
-Version 1.4.0 adds Trefle as the third live database. JavaScript tests passed for all three catalog modes, 20/50/100 batch sizes, missing-token handling, Trefle name search and paging cap, scroll and manual paging, and Wikipedia batches. The live WordPress installation is pending sign-in, and live Trefle API tests require the site's administrator to enter a valid token. PHP runtime validation is pending installation.
+Version 1.4.0 adds Trefle as the third live database. JavaScript tests passed for all three catalog modes, 20/50/100 batch sizes, missing-token handling, Trefle name search and paging cap, scroll and manual paging, and Wikipedia batches. Version 1.4.0 is installed on the live Orwebcraft WordPress site. Live testing verified the three-catalog selector, 50 results from each existing catalog, the clear missing-token message when selecting Trefle, and the separate Trefle token setting and diagnostic button. The existing Pl@ntNet key remains configured. Live Trefle API requests remain pending a valid token from the site's administrator.
 
 [Version 1.3.1 ZIP](docs/downloads/orwebcraft-plantnet-search-1.3.1.zip) remains available. SHA-256 for v1.4.0: **ffb08fb97e74ffd93545ebd6231276f1224769be9e2e312d049ceece53abc0cf**.
 
