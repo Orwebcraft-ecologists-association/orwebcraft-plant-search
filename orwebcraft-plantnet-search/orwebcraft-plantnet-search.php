@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Orwebcraft Plant Search
  * Description: Plant catalogs from iNaturalist, Pl@ntNet and Trefle, with optional Pl@ntNet photo identification.
- * Version: 1.5.0
+ * Version: 1.5.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Orwebcraft Ecologist Association
@@ -382,20 +382,25 @@ class OW_Plant_Search {
         $name = trim(sanitize_text_field((string)$r->get_param('name')));
         $token = (string)$r->get_param('token');
         if (!$name || strlen($name)>200 || strlen($token)!==64 || !hash_equals(self::photo_token($name),$token)) return self::error('This reference photo request is not valid.',400);
-        $cache = 'owpn_photo_v1_'.md5($name);
+        // When a name preference is requested, use the same exact-species
+        // photo query to retrieve iNaturalist's preferred common name as well.
+        $lang = self::language($r);
+        $cache = $lang==='en' ? 'owpn_photo_v1_'.md5($name) : 'owpn_photo_v151_'.md5($lang.':'.$name);
         $saved = get_transient($cache);
-        if (is_array($saved)) return ['images'=>$saved];
+        if (is_array($saved)) return $lang==='en' ? ['images'=>$saved] : $saved;
         if (!self::photo_rate()) return self::error('Photo lookup limit reached. Try again later.',429);
         // Use exact scientific name and research-grade observations. Never send the Pl@ntNet key to iNaturalist.
         $query = ['taxon_name'=>$name,'quality_grade'=>'research','photo_license'=>'cc-by,cc-by-sa,cc0','per_page'=>8,'photos'=>'true'];
+        if ($lang!=='en') $query['locale']=self::inat_locale($lang);
         $url = 'https://api.inaturalist.org/v1/observations?'.http_build_query($query,'','&',PHP_QUERY_RFC3986);
         $response = wp_safe_remote_get($url,['timeout'=>12,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>1048576,'headers'=>['Accept'=>'application/json']]);
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200) return self::error('Reference photo service is temporarily unavailable.',502);
         $data = json_decode(wp_remote_retrieve_body($response),true);
         if (!is_array($data) || !isset($data['results']) || !is_array($data['results'])) return self::error('Reference photo service returned an unexpected response.',502);
-        $images=[]; $seen=[];
+        $images=[]; $seen=[]; $preferred='';
         foreach ($data['results'] as $obs) {
             if (!is_array($obs) || !isset($obs['taxon']['name']) || strcasecmp((string)$obs['taxon']['name'],$name)!==0 || ($obs['taxon']['iconic_taxon_name'] ?? '')!=='Plantae') continue;
+            if ($lang!=='en' && !$preferred) $preferred=self::name_value($obs['taxon']['preferred_common_name'] ?? '');
             foreach ((array)($obs['photos'] ?? []) as $photo) {
                 if (!is_array($photo)) continue;
                 $id=absint($photo['id'] ?? 0);
@@ -412,8 +417,10 @@ class OW_Plant_Search {
             }
         }
         // Cache licenses briefly so attribution and changed photo rights are refreshed.
-        set_transient($cache,$images,$images ? 12*HOUR_IN_SECONDS : HOUR_IN_SECONDS);
-        return ['images'=>$images];
+        $out=['images'=>$images];
+        if ($lang!=='en') {$out['preferredName']=$preferred; $out['namePreference']=$lang;}
+        set_transient($cache,$lang==='en' ? $images : $out,$images ? 12*HOUR_IN_SECONDS : HOUR_IN_SECONDS);
+        return $out;
     }
     public static function wiki($r) {
         $entries = json_decode((string)$r->get_param('entries'),true);
@@ -426,7 +433,7 @@ class OW_Plant_Search {
             $token=(string)($entry['token'] ?? '');
             if (!$name || strlen($name)>200 || strpos($name,'|')!==false || strlen($token)!==64 || !hash_equals(self::photo_token($name),$token)) continue;
             if (isset($pending[$name]) || isset($out[$name])) continue;
-            $cache='owpn_wiki_v1_'.md5($lang.':'.$name);
+            $cache='owpn_wiki_v151_'.md5($lang.':'.$name);
             $cached=get_transient($cache);
             if (is_array($cached)) $out[$name]=$cached;
             else $pending[$name]=$cache;
@@ -446,7 +453,7 @@ class OW_Plant_Search {
                 // A single batch of public taxon names; no API key, photo, account or visitor ID.
                 $response=wp_safe_remote_get('https://en.wikipedia.org/w/api.php?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
                     'timeout'=>10,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>524288,
-                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
+                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
                 ]);
                 if (!is_wp_error($response) && (int)wp_remote_retrieve_response_code($response)===200) {
                     $data=json_decode(wp_remote_retrieve_body($response),true);
@@ -464,16 +471,25 @@ class OW_Plant_Search {
                             $title=$name;
                             for ($i=0;$i<8 && isset($map[$title]) && $map[$title]!==$title;$i++) $title=$map[$title];
                             $page=$pages[$title] ?? [];
-                            $item=['name'=>$name,'url'=>'','language'=>''];
+                            $item=['name'=>$name,'url'=>'','language'=>'','title'=>''];
                             if (isset($page['pageid']) && ($page['ns'] ?? -1)===0 && !isset($page['pageprops']['disambiguation'])) {
                                 $url=self::image_url($page['fullurl'] ?? '',['en.wikipedia.org']);
                                 if ($url) {
-                                    $item['url']=$url; $item['language']='en';
+                                    $item['url']=$url; $item['language']='en'; $item['title']=self::name_value($page['title'] ?? '');
                                     if ($lang!=='en') {
                                         foreach ((array)($page['langlinks'] ?? []) as $translated) {
                                             if (($translated['lang'] ?? '')!==$lang) continue;
                                             $translated_url=self::image_url($translated['url'] ?? '',[$lang.'.wikipedia.org']);
-                                            if ($translated_url) {$item['url']=$translated_url; $item['language']=$lang; break;}
+                                            if ($translated_url) {
+                                                $item['url']=$translated_url; $item['language']=$lang;
+                                                $item['title']=self::name_value($translated['title'] ?? '');
+                                                // Some API response formats omit the title but include the article URL.
+                                                if (!$item['title']) {
+                                                    $path=wp_parse_url($translated_url,PHP_URL_PATH);
+                                                    if (is_string($path) && strpos($path,'/wiki/')===0) $item['title']=self::name_value(str_replace('_',' ',rawurldecode(substr($path,6))));
+                                                }
+                                                break;
+                                            }
                                         }
                                     }
                                 }
@@ -518,7 +534,7 @@ class OW_Plant_Search {
         if ($after) $query['id_above']=$after;
         $response=wp_safe_remote_get('https://api.inaturalist.org/v1/taxa?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
             'timeout'=>20,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('iNaturalist is temporarily unavailable.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -583,7 +599,7 @@ class OW_Plant_Search {
         $url=self::TREFLE_API.$path.'?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
         $response=wp_safe_remote_get($url,[
             'timeout'=>25,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.0 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('Trefle is temporarily unavailable. Please try again later.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -691,8 +707,8 @@ class OW_Plant_Search {
     public static function shortcode() {
         $s = self::settings();
         $id = wp_unique_id('owpn-');
-        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.5.0.css',__FILE__),[],'1.5.0');
-        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.5.0.js',__FILE__),[],'1.5.0',true);
+        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.5.1.css',__FILE__),[],'1.5.1');
+        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.5.1.js',__FILE__),[],'1.5.1',true);
         ob_start(); ?>
         <section class="owpn" data-endpoint="<?php echo esc_url(rest_url('owpn/v1/')); ?>" data-nonce="<?php echo esc_attr(is_user_logged_in() ? wp_create_nonce('wp_rest') : ''); ?>">
           <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse iNaturalist, Pl@ntNet and Trefle plant databases, or identify a plant from a photograph.</p></header>

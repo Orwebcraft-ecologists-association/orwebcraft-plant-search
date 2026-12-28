@@ -129,7 +129,7 @@
       slot.replaceChildren(heading,gallery);
       return true;
     }
-    function attachPhotos(slot,item) {
+    function attachPhotos(slot,item,language,preferredName) {
       if (showPhotos(slot,item.images,item)) return;
       if (!item.photoToken) {
         slot.replaceChildren(node("p","No reference photo available.","owpn-photo-state"));
@@ -138,7 +138,12 @@
       slot.append(node("p","Loading reference photographs…","owpn-photo-state"));
       const job = {slot, run: async () => {
         try {
-          const data = await api("photo",{name:item.name,token:item.photoToken});
+          const namePreference = item.source === "Trefle" && language !== "en" ? language : "en";
+          const data = await api("photo",{name:item.name,token:item.photoToken,lang:namePreference});
+          if (slot.isConnected && preferredName && namePreference !== "en" && data.namePreference === namePreference && typeof data.preferredName === "string" && data.preferredName.trim() && data.preferredName.toLowerCase() !== String(item.name).toLowerCase() && !(item.names || []).some(n => String(n).toLowerCase() === data.preferredName.toLowerCase())) {
+            preferredName.textContent = "iNaturalist name: " + data.preferredName;
+            preferredName.hidden = false;
+          }
           if (slot.isConnected && !showPhotos(slot,data.images,item)) slot.replaceChildren(node("p","No licensed reference photo found.","owpn-photo-state"));
         } catch (_) {
           if (slot.isConnected) slot.replaceChildren(node("p","Reference photos temporarily unavailable.","owpn-photo-state"));
@@ -156,7 +161,7 @@
     function wikiFallback(item,language) {
       const wikiLang = safeLanguage(language);
       const host = wikiLang + ".wikipedia.org";
-      return link("https://" + host + "/wiki/Special:Search?search=" + encodeURIComponent(item.name) + "&go=Go","Search Wikipedia",host);
+      return link("https://" + host + "/wiki/Special:Search?search=" + encodeURIComponent(item.name) + "&go=Go","Wikipedia search (" + languages.get(wikiLang) + ")",host);
     }
     async function syncWikipedia(items,language,cards) {
       const requested = items.filter(item => item.name && item.photoToken).map(item => ({name:item.name,token:item.photoToken}));
@@ -165,14 +170,25 @@
         const data = await api("wiki",{entries:JSON.stringify(requested),lang:language});
         if (!Array.isArray(data.items)) return;
         const matched = new Map(data.items.filter(item=>item && item.name).map(item=>[item.name,item]));
-        cards.forEach(({card,item,wiki}) => {
+        cards.forEach(({card,item,wiki,wikiTitle,actions}) => {
           if (!card.isConnected || !wiki) return;
           const found = matched.get(item.name);
           if (!found || !found.url || ![safeLanguage(language),"en"].includes(found.language)) return;
-          const wikipedia = link(found.url,"Wikipedia" + (found.language !== language ? " (English)" : ""),found.language+".wikipedia.org");
+          const wikipedia = link(found.url,"Wikipedia (" + (languages.get(found.language) || "English") + (found.language !== language ? " fallback" : "") + ")",found.language+".wikipedia.org");
           if (wikipedia) {
             wikipedia.setAttribute("aria-label","Read about " + item.name + " on " + (languages.get(found.language) || "English") + " Wikipedia");
-            wiki.replaceWith(wikipedia);
+            if (found.language === language) {
+              wiki.replaceWith(wikipedia);
+              // A Wikipedia article title is a sourced label, not necessarily a common name.
+              const title = typeof found.title === "string" ? found.title.trim() : "";
+              if (title && title.toLowerCase() !== String(item.name).toLowerCase() && !(item.names || []).some(n=>String(n).toLowerCase()===title.toLowerCase())) {
+                wikiTitle.textContent = "Wikipedia title: " + title;
+                wikiTitle.hidden = false;
+              }
+            } else {
+              // Never replace the visitor's chosen-language link with English.
+              actions.append(wikipedia);
+            }
           }
         });
       } catch (_) {
@@ -206,13 +222,15 @@
       if (typeof item.score === "number") top.append(node("span",Math.round(item.score*100)+"% confidence","owpn-score"));
       card.append(top);
       if (item.source) card.append(node("p",item.source + (typeof item.observations === "number" ? " · " + item.observations.toLocaleString() + " observations" : ""),"owpn-catalog-source"));
-      const photoSlot = node("div",null,"owpn-photo-slot");
-      card.append(photoSlot);
       if (item.full && item.full !== item.name) card.append(node("p",item.full,"owpn-author"));
       if (Array.isArray(item.names) && item.names.length) {
-        const p = node("p",item.names.join(" · "),"owpn-names");
+        const p = node("p",(item.source === "Trefle" && language !== "en" ? "Trefle name: " : "")+item.names.join(" · "),"owpn-names");
         p.dir = "auto"; card.append(p);
       }
+      const preferredName = node("p",null,"owpn-names"); preferredName.dir="auto"; preferredName.hidden=true; card.append(preferredName);
+      const wikiTitle = node("p",null,"owpn-names"); wikiTitle.dir="auto"; wikiTitle.hidden=true; card.append(wikiTitle);
+      const photoSlot = node("div",null,"owpn-photo-slot");
+      card.append(photoSlot);
       if (item.genus || item.family) card.append(node("p",[item.genus && "Genus: "+item.genus,item.family && "Family: "+item.family].filter(Boolean).join(" · "),"owpn-taxa"));
       const actions = node("div",null,"owpn-links");
       const pn = link(item.plantnet,"Explore on Pl@ntNet","identify.plantnet.org");
@@ -224,8 +242,8 @@
       if (wiki) actions.append(wiki);
       card.append(actions);
       results.append(card);
-      attachPhotos(photoSlot,item);
-      return {card,item,wiki};
+      attachPhotos(photoSlot,item,language,preferredName);
+      return {card,item,wiki,wikiTitle,actions};
     }
     async function flora() {
       const version = ++floraVersion;
@@ -249,7 +267,7 @@
     function updateHelp() {
       if (help) help.textContent = source.value === "inaturalist"
         ? "Browse all active iNaturalist plant species or search by common or scientific name. Common names follow your language preference when available; iNaturalist may supply a fallback. Scroll down to load the next batch."
-        : source.value === "trefle" ? "Browse Trefle plants or search by scientific or common name. Scroll down to load more. Trefle limits paging to 50,000 records per query; use plant-name search to explore beyond that limit. Common names come from Trefle; the selected language controls Wikipedia links."
+        : source.value === "trefle" ? "Browse Trefle plants or search by scientific or common name. Scroll down to load more. Trefle limits paging to 50,000 records per query. Trefle's names may be English; iNaturalist names and Wikipedia titles are added for the selected language when available. Scientific names do not change."
         : "Browse every species in the selected Pl@ntNet flora or enter a scientific-name prefix. Scroll down to load the next batch. All-projects browsing uses World flora for photo identification. Common names use the selected language if supported; otherwise Pl@ntNet uses English.";
     }
     function countLabel(catalog) {

@@ -3,7 +3,7 @@
 An independent WordPress integration for biodiversity education by **Orwebcraft Ecologist Association**. Explore the live plant catalogs of Pl@ntNet, iNaturalist and Trefle, compare licensed reference photographs, and open species articles on Wikipedia.
 
 - [Live Plant Search Engine](https://donations.orwebcraft.com/plantnet-plant-search/)
-- [Download the installable WordPress plugin, v1.5.0](docs/downloads/orwebcraft-plantnet-search-1.5.0.zip)
+- [Download the installable WordPress plugin, v1.5.1](docs/downloads/orwebcraft-plantnet-search-1.5.1.zip)
 - [Plugin source](orwebcraft-plantnet-search/)
 - [Project website on GitHub Pages](https://orwebcraft-ecologists-association.github.io/orwebcraft-plant-search/)
 
@@ -14,7 +14,7 @@ An independent WordPress integration for biodiversity education by **Orwebcraft 
 - Explore the Trefle main-species catalog with scientific and common-name searches, source links, and licensed iNaturalist reference photographs. Trefle limits paging to 50,000 records per query; narrower searches reach other plants.
 - All three catalogs retain Browse all plants and Load more; select 20, 50 (default), or 100 plants per batch and optionally load additional batches as you scroll. A loaded-species counter tracks progress. 
 - Reference photographs with source links and license/photographer attribution when eligible images are available.
-- 68 plant-name/Wikipedia language choices, starting with the visitor's browser language automatically on every page visit. Manual selection is available; unsupported browser languages fall back to English. Provider common-name coverage varies: Pl@ntNet uses its live supported-language list, iNaturalist uses its locale preference, and Trefle supplies its own common names. Wikipedia falls back to English or scientific-name search. Interface controls remain in English.
+- 68 plant-name/Wikipedia language choices, starting with the visitor's browser language automatically on every page visit. Manual selection is available; unsupported browser languages fall back to English. Provider common-name coverage varies: Pl@ntNet uses its live supported-language list, iNaturalist uses its locale preference, and Trefle supplies its own common names and additionally requests iNaturalist names with the selected language preference during the existing exact-species photo lookup. Localized Wikipedia article titles are shown separately when available; the selected Wikipedia edition is always retained, with an English article offered separately if it is the only located article. Interface controls remain in English.
 - Optional photo identification via Pl@ntNet, with an explicit upload-consent prompt and a local preview.
 - Server-side API key handling, caching, and best-effort rate limits. No bulk copy of the external catalogs.
 
@@ -46,6 +46,10 @@ The iNaturalist catalog is available without a Pl@ntNet key when the site's acce
 The plugin sends catalog queries and optional user-consented images to the relevant services. Each provider receives only its own credential. Trefle queries use a separate server-only token and a separate rate limit. Trefle record image URLs are not rendered without verifiable usage rights; licensed iNaturalist reference photo lookup is used instead. Thumbnails load from their credited third-party source. Administrators should update their site's privacy notice and confirm provider plan, attribution, license, and usage requirements. Reference photos are not guaranteed for every species; identifiers are educational predictions, not proof of safe edibility or handling. Hosting-level rate limiting is recommended for high traffic.
 
 ## Validation and release
+
+Version 1.5.1 preserves the selected-language Wikipedia search even when an English article is the only verified result; an English fallback is clearly labeled separately. Common names appear above reference photos. Trefle cards can show additional iNaturalist preferred names and localized Wikipedia article titles when available. Scientific names remain unchanged and names from providers may still fall back. JavaScript syntax and mocked catalog, locale, localized-title and fallback behavior tests passed. SHA-256: **d95e3a68549434cf7ef3c31833713973466931d53c24ee56fdfb62f93c32fd71**.
+
+[Version 1.5.0 ZIP](docs/downloads/orwebcraft-plantnet-search-1.5.0.zip) remains available.
 
 Version 1.5.0 expands language selection from 5 to 68 languages plus automatic browser preference. JavaScript tests passed for regional/script locale variants, multiple browser preferences, unsupported-language fallback, manual language selection, returning to browser language, and all existing catalog and pagination behavior. Full live provider testing is not exhaustive. SHA-256 for v1.5.0: **f875926721fa369bf45cb5d63b062684679e1cb8fe0a62f655c9470f6ad20423**.
 
