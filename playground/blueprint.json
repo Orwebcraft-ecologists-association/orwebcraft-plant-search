@@ -1,0 +1,26 @@
+{
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "latest"
+  },
+  "features": {
+    "networking": true
+  },
+  "landingPage": "/",
+  "steps": [
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/17b3617fe64f49fda9c01968c82bb8947c196df7/docs/downloads/orwebcraft-plantnet-search-1.6.0-beta.1.zip"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require '/wordpress/wp-load.php'; update_option('owpn_settings', array('public'=>1,'photos'=>0,'limit'=>400)); $id=wp_insert_post(array('post_title'=>'Plant Search — experimental staging','post_name'=>'plant-search-staging','post_status'=>'publish','post_type'=>'page','post_content'=>'[orwebcraft_plantnet_search]')); if(is_wp_error($id)||!$id) throw new Exception('Page creation failed'); update_option('show_on_front','page'); update_option('page_on_front',$id); if(!class_exists('OW_Plant_Search')) throw new Exception('Plugin not active');"
+    }
+  ]
+}

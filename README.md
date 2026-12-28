@@ -5,6 +5,8 @@
 - [Experimental plugin ZIP](docs/downloads/orwebcraft-plantnet-search-1.6.0-beta.1.zip) - SHA-256: `1e4d11205a59dbf60e8365d344b9aebb52f24e64b53f2e8627b6b5cace9bc31f`
 - [MIT language core](orwebcraft-plantnet-search/language-core/)
 - [Regression tests](tests/)
+- [Live staging validation report](docs/staging-validation.md)
+- [Open isolated WordPress Playground](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/experimental-v1.6.0/playground/blueprint.json)
 - [Stable WordPress plugin documentation and download](https://github.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/tree/main)
 - [Live search](https://donations.orwebcraft.com/plantnet-plant-search/)
 
@@ -24,7 +26,7 @@ node tests/catalog.test.cjs
 php -l orwebcraft-plantnet-search/orwebcraft-plantnet-search.php
 ```
 
-The local JavaScript tests passed; GitHub Actions is provided for syntax and regression checks. Real provider and WordPress staging testing is still needed. Never commit API keys.
+Local JavaScript tests passed. WordPress Playground activation on PHP 8.3.38 and WordPress 7.2 passed, with live iNaturalist browsing, language switching and Wikipedia resolution. GitHub Actions did not start due to an account billing lock; authenticated Pl@ntNet and Trefle testing and photo identification are still pending. See the staging report above. Never commit API keys.
 
 ## Licensing
 
