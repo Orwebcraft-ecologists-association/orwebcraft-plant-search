@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Orwebcraft Plant Search
  * Description: Plant catalogs from iNaturalist, Pl@ntNet and Trefle, with optional Pl@ntNet photo identification.
- * Version: 1.5.1
+ * Version: 1.6.0-beta.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Orwebcraft Ecologist Association
@@ -453,7 +453,7 @@ class OW_Plant_Search {
                 // A single batch of public taxon names; no API key, photo, account or visitor ID.
                 $response=wp_safe_remote_get('https://en.wikipedia.org/w/api.php?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
                     'timeout'=>10,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>524288,
-                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
+                    'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.6.0-beta.1 ('.home_url('/').')']
                 ]);
                 if (!is_wp_error($response) && (int)wp_remote_retrieve_response_code($response)===200) {
                     $data=json_decode(wp_remote_retrieve_body($response),true);
@@ -534,7 +534,7 @@ class OW_Plant_Search {
         if ($after) $query['id_above']=$after;
         $response=wp_safe_remote_get('https://api.inaturalist.org/v1/taxa?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
             'timeout'=>20,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.6.0-beta.1 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('iNaturalist is temporarily unavailable.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -599,7 +599,7 @@ class OW_Plant_Search {
         $url=self::TREFLE_API.$path.'?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
         $response=wp_safe_remote_get($url,[
             'timeout'=>25,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,
-            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.5.1 ('.home_url('/').')']
+            'headers'=>['Accept'=>'application/json','User-Agent'=>'OrwebcraftPlantSearch/1.6.0-beta.1 ('.home_url('/').')']
         ]);
         if (is_wp_error($response)) return self::error('Trefle is temporarily unavailable. Please try again later.',502);
         $code=(int)wp_remote_retrieve_response_code($response);
@@ -707,8 +707,9 @@ class OW_Plant_Search {
     public static function shortcode() {
         $s = self::settings();
         $id = wp_unique_id('owpn-');
-        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.5.1.css',__FILE__),[],'1.5.1');
-        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.5.1.js',__FILE__),[],'1.5.1',true);
+        wp_enqueue_style('owpn-ui',plugins_url('plant-search-1.6.0-beta.1.css',__FILE__),[],'1.6.0-beta.1');
+        wp_enqueue_script('owpn-language-core',plugins_url('language-core/language-core-1.6.0-beta.1.js',__FILE__),[],'1.6.0-beta.1',true);
+        wp_enqueue_script('owpn-ui',plugins_url('plant-search-1.6.0-beta.1.js',__FILE__),['owpn-language-core'],'1.6.0-beta.1',true);
         ob_start(); ?>
         <section class="owpn" data-endpoint="<?php echo esc_url(rest_url('owpn/v1/')); ?>" data-nonce="<?php echo esc_attr(is_user_logged_in() ? wp_create_nonce('wp_rest') : ''); ?>">
           <header class="owpn-head"><div class="owpn-brand">ORWEBCRAFT · ECOLOGY</div><h2>Explore the plant kingdom</h2><p>Browse iNaturalist, Pl@ntNet and Trefle plant databases, or identify a plant from a photograph.</p></header>

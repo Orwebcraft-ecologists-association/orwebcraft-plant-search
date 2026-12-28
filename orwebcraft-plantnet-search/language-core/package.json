@@ -1,0 +1,8 @@
+{
+  "name": "@orwebcraft/plant-language-core",
+  "version": "1.6.0-beta.1",
+  "private": true,
+  "description": "Independent locale selection, Wikipedia link policy, sourced plant names and stale-request guard.",
+  "main": "language-core-1.6.0-beta.1.js",
+  "license": "MIT"
+}

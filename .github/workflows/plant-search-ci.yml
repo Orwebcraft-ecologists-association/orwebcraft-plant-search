@@ -1,0 +1,31 @@
+name: Plant search regression checks
+on:
+  push:
+    branches: ['experimental-v1.6.0']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check PHP and JavaScript syntax
+        run: |
+          php -l orwebcraft-plantnet-search/orwebcraft-plantnet-search.php
+          node --check orwebcraft-plantnet-search/plant-search-1.6.0-beta.1.js
+          node --check orwebcraft-plantnet-search/language-core/language-core-1.6.0-beta.1.js
+      - name: Language core
+        run: node --test tests/language-core.test.cjs
+      - name: Catalog and language switching
+        run: |
+          node tests/catalog.test.cjs
+          TEST_LOCALES='["en-US"]' TEST_EXPECTED=en node tests/catalog.test.cjs
+          TEST_LOCALES='["xx-XX","ar-EG"]' TEST_EXPECTED=ar node tests/catalog.test.cjs
+          TEST_LOCALES='["zh-Hant-TW"]' TEST_EXPECTED=zh node tests/catalog.test.cjs
+          TEST_LOCALES='["pt-BR"]' TEST_EXPECTED=pt node tests/catalog.test.cjs
+          TEST_LOCALES='["xx-XX"]' TEST_EXPECTED=en node tests/catalog.test.cjs
