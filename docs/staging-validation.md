@@ -27,3 +27,21 @@ Tested commit: `17b3617fe64f49fda9c01968c82bb8947c196df7`. Plugin ZIP SHA-256: `
 | GitHub Actions | Blocked | The job was not started because the GitHub account is locked due to a billing issue; this is not evidence of failing source tests. [Run](https://github.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/actions/runs/52317790513) |
 
 The local JavaScript core and catalog mocks passed previously, including all 68 advertised locales and delayed-response races. This smoke test validates one WordPress/PHP combination and selected live-provider queries, not every locale or taxon. No changes to production or main. Before stable release, test registered Pl@ntNet and Trefle connections and consented photo identification in a private staging copy, signed-out access and the production caching configuration. Provider common-name gaps and English-only controls remain limitations.
+
+
+## Additional WordPress REST integration fixture checks
+
+Tested the same beta ZIP on WordPress Playground with PHP 8.3.38, independent of GitHub Actions. The real WordPress REST handlers were run with controlled provider responses. The [fixture script](../tests/wordpress-rest-fixtures.php) requires a credential-free isolated Playground instance and uses in-process settings filters, not saved credentials. All WordPress HTTP requests during the test are intercepted; unrecognized requests are blocked. A simulated language availability map was provided. The synthetic query and species names use a unique suffix to avoid existing cached results. The test may create sandbox-only cache/counter entries; use a disposable instance, not a production site.
+
+To reproduce, open the isolated Playground blueprint above, then use its PHP execution tool to run the fixture script with the plugin active (PHP 8.3). The fixture is a test-only file and is not included in the installable plugin ZIP.
+
+**Observed result: 12/12 checks passed, PHP exit code 0, no PHP warnings or errors, 12 upstream requests intercepted, original saved plugin options verified unchanged.**
+
+- Pl@ntNet localized catalog names, 20 + 1 species pagination, unsupported-language English fallback and Chinese provider-locale alias.
+- Pl@ntNet credential rejection and rate-limit responses.
+- Trefle 20 + 1 species pagination with original English common name, unverified image rejection, credential error, rate-limit response and paging cap.
+- iNaturalist exact-species localized-name enrichment and filtering of unlicensed or untrusted-host reference photos.
+- Wikipedia localized article, separate English fallback and disambiguation rejection.
+- Invalid photo lookup token, missing upload consent and restricted anonymous access correctly rejected.
+
+The upstream responses were fixtures, not authenticated live Pl@ntNet/Trefle API tests. Live iNaturalist and Wikipedia tests are documented separately above. Full production authentication, photo uploads, API plan limits, additional language coverage, and actual host behavior still need validation. The GitHub Actions retry was also blocked by the same billing lock. No production changes.

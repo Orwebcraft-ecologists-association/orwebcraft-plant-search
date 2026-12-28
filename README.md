@@ -6,6 +6,7 @@
 - [MIT language core](orwebcraft-plantnet-search/language-core/)
 - [Regression tests](tests/)
 - [Live staging validation report](docs/staging-validation.md)
+- [WordPress REST fixture tests](tests/wordpress-rest-fixtures.php) (12/12 passed in Playground)
 - [Open isolated WordPress Playground](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/experimental-v1.6.0/playground/blueprint.json)
 - [Stable WordPress plugin documentation and download](https://github.com/Orwebcraft-ecologists-association/orwebcraft-plant-search/tree/main)
 - [Live search](https://donations.orwebcraft.com/plantnet-plant-search/)
@@ -26,7 +27,7 @@ node tests/catalog.test.cjs
 php -l orwebcraft-plantnet-search/orwebcraft-plantnet-search.php
 ```
 
-Local JavaScript tests passed. WordPress Playground activation on PHP 8.3.38 and WordPress 7.2 passed, with live iNaturalist browsing, language switching and Wikipedia resolution. GitHub Actions did not start due to an account billing lock; authenticated Pl@ntNet and Trefle testing and photo identification are still pending. See the staging report above. Never commit API keys.
+Local JavaScript tests passed. WordPress Playground activation on PHP 8.3.38 and WordPress 7.2 passed, with live iNaturalist browsing, language switching and Wikipedia resolution. 12 additional WordPress REST fixture checks passed with no PHP errors and no stored-setting changes, covering Pl@ntNet and Trefle responses, language fallbacks, photo/name enrichment, and access safeguards. GitHub Actions did not start due to an account billing lock; real authenticated Pl@ntNet and Trefle testing and full photo identification are still pending. See the staging report above. Never commit API keys.
 
 ## Licensing
 
