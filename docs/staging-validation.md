@@ -45,3 +45,8 @@ To reproduce, open the isolated Playground blueprint above, then use its PHP exe
 - Invalid photo lookup token, missing upload consent and restricted anonymous access correctly rejected.
 
 The upstream responses were fixtures, not authenticated live Pl@ntNet/Trefle API tests. Live iNaturalist and Wikipedia tests are documented separately above. Full production authentication, photo uploads, API plan limits, additional language coverage, and actual host behavior still need validation. The GitHub Actions retry was also blocked by the same billing lock. No production changes.
+
+
+## PHP 7.4 compatibility smoke test
+
+December 28: the pinned beta ZIP was installed and activated in a second isolated WordPress Playground, running WordPress 7.2 and PHP 7.4.33. The shortcode rendered, the browser-language default resolved to Hebrew, and a real iNaturalist REST lookup for `Olea europaea` returned HTTP 200, one match and the Hebrew common name `זית אירופי`. PHP execution completed with exit code 0 and no errors. This is a limited smoke test on PHP 7.4, not a full integration suite or an authenticated Pl@ntNet/Trefle test. The experimental branch remains separate from stable; no production installation or PHP configuration changes were made. PHP 7.4 is end-of-life and is not recommended for production.
